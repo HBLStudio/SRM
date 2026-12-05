@@ -1,0 +1,1375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "协议版本": {
+      "type": "number",
+      "const": 1
+    },
+    "事件编号": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "事件类型": {
+      "type": "string",
+      "enum": [
+        "首次下发",
+        "内容变化",
+        "来源状态变化",
+        "负责关系变化",
+        "历史补推"
+      ]
+    },
+    "来源系统": {
+      "type": "string",
+      "const": "AIBJ"
+    },
+    "运行环境": {
+      "type": "string",
+      "enum": [
+        "开发",
+        "测试",
+        "正式"
+      ]
+    },
+    "数据范围": {
+      "type": "string",
+      "enum": [
+        "隔离测试",
+        "正式业务"
+      ]
+    },
+    "合同永久编号": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "同步序号": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "事件发生时间": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "内容摘要": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "合同快照": {
+      "type": "object",
+      "properties": {
+        "合同永久编号": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "采购批次号": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d{8,}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "合同显示编号": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "合同类型": {
+          "type": "string",
+          "enum": [
+            "供应商合同-银",
+            "供应商合同-非银",
+            "易发配件",
+            "金货"
+          ]
+        },
+        "关联生产单编号": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "来源状态": {
+          "type": "string",
+          "enum": [
+            "已下发",
+            "已作废",
+            "已删除",
+            "已撤回"
+          ]
+        },
+        "供应商永久编号": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "供应商名称": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "采购员飞书统一身份": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "采购员姓名": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "明细永久编号": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "SKU": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "材质": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "款式": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "规格": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "品质要求": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "生产要求": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "下单数量": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "数量单位": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "数量取值来源": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "存在数量冲突": {
+          "type": "boolean"
+        },
+        "订单类型": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "跟单员飞书统一身份": {
+          "type": ["string", "null"],
+          "pattern": "^on_[A-Za-z0-9_-]{1,197}$"
+        },
+        "跟单员": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "工费": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "版费": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "银价": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "石头重量": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "单个银重": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "总银重": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "金重": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "总金重": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "成色": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "金价": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "连耗折足": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "补口费": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "单款总价": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "合计": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "首次成功下发时间": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "来源最晚交期": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "货期天数": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "日期计算依据": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "供应商备注": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "const": "有值"
+                },
+                "值": {
+                  "type": "string",
+                  "maxLength": 10000
+                }
+              },
+              "required": [
+                "状态",
+                "值"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "状态": {
+                  "type": "string",
+                  "enum": [
+                    "未填写",
+                    "已清空",
+                    "不提供"
+                  ]
+                }
+              },
+              "required": [
+                "状态"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "附件清单": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "附件编号": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "归属合同": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "分类": {
+                "type": "string",
+                "enum": [
+                  "产品",
+                  "CAD",
+                  "包装",
+                  "LOGO",
+                  "供应商备注",
+                  "最终确认"
+                ]
+              },
+              "文件名": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "实际类型": {
+                "type": "string",
+                "enum": [
+                  "image/jpeg",
+                  "image/png",
+                  "image/webp",
+                  "application/pdf"
+                ]
+              },
+              "字节数": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20971520
+              },
+              "内容摘要": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "资料版本": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "可见范围": {
+                "type": "string",
+                "const": "供应商可见"
+              }
+            },
+            "required": [
+              "附件编号",
+              "归属合同",
+              "分类",
+              "文件名",
+              "实际类型",
+              "字节数",
+              "内容摘要",
+              "资料版本",
+              "可见范围"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "附件资料状态": {
+          "type": "string",
+          "enum": [
+            "完整",
+            "待补"
+          ]
+        },
+        "图片栏状态": {
+          "type": "object",
+          "properties": {
+            "产品图": { "enum": ["有值", "未填写", "已清空", "不提供", "待补"] },
+            "最终确认图片": { "enum": ["有值", "未填写", "已清空", "不提供", "待补"] }
+          },
+          "required": ["产品图", "最终确认图片"],
+          "additionalProperties": false
+        },
+        "来源更新时间": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "最近相关导出批次": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "来源核对警告": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "合同永久编号",
+        "合同显示编号",
+        "合同类型",
+        "关联生产单编号",
+        "来源状态",
+        "供应商永久编号",
+        "供应商名称",
+        "采购员飞书统一身份",
+        "采购员姓名",
+        "明细永久编号",
+        "SKU",
+        "材质",
+        "款式",
+        "规格",
+        "品质要求",
+        "生产要求",
+        "下单数量",
+        "数量单位",
+        "数量取值来源",
+        "存在数量冲突",
+        "订单类型",
+        "跟单员",
+        "工费",
+        "版费",
+        "银价",
+        "石头重量",
+        "单个银重",
+        "总银重",
+        "金重",
+        "总金重",
+        "成色",
+        "金价",
+        "连耗折足",
+        "补口费",
+        "单款总价",
+        "合计",
+        "首次成功下发时间",
+        "来源最晚交期",
+        "货期天数",
+        "日期计算依据",
+        "供应商备注",
+        "附件清单",
+        "附件资料状态",
+        "来源更新时间",
+        "最近相关导出批次",
+        "来源核对警告"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "协议版本",
+    "事件编号",
+    "事件类型",
+    "来源系统",
+    "运行环境",
+    "数据范围",
+    "合同永久编号",
+    "同步序号",
+    "事件发生时间",
+    "内容摘要",
+    "合同快照"
+  ],
+  "additionalProperties": false
+}

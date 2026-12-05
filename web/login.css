@@ -1,0 +1,372 @@
+.sign-in {
+ position: relative;
+ isolation: isolate;
+ min-height: 100dvh;
+ display: grid;
+ place-items: stretch;
+ padding: 24px;
+ color: #25231f;
+ background: #f7f6f2;
+}
+
+.sign-in.brand-wash { background: var(--brand-wash); }
+
+.sign-in-frame {
+ display: grid;
+ grid-template-columns: minmax(0, 1.06fr) minmax(420px, .94fr);
+ width: min(100%, 1680px);
+ min-height: calc(100dvh - 48px);
+ margin: auto;
+ overflow: hidden;
+ border: 1px solid #e7e2d9;
+ border-radius: 4px;
+ background: #fdfcf9;
+ box-shadow: 0 18px 55px #2420180d;
+}
+
+.sign-in-intro {
+ position: relative;
+ isolation: isolate;
+ display: flex;
+ flex-direction: column;
+ justify-content: space-between;
+ min-height: 600px;
+ overflow: hidden;
+ padding: clamp(30px, 3.2vw, 54px);
+ color: #fffdf7;
+ background: #302a22;
+}
+
+.sign-in-visual-image,
+.sign-in-visual-shade {
+ position: absolute;
+ z-index: -2;
+ inset: 0;
+}
+
+.sign-in-visual-image {
+ background: url('./assets/atelier-hero.svg') center 48% / cover no-repeat;
+ transform: scale(1.005);
+}
+
+.sign-in-visual-shade {
+ z-index: -1;
+ background: linear-gradient(180deg, #16130f96 0%, #17130e12 32%, #15120e08 54%, #15120ec9 100%), linear-gradient(90deg, #1b171344, transparent 76%);
+}
+
+.sign-in-brand {
+ display: flex;
+ align-items: center;
+ gap: 11px;
+ min-width: 0;
+ font-size: 15px;
+ font-weight: 600;
+ letter-spacing: 0;
+}
+
+.sign-in-mark {
+ display: grid;
+ place-items: center;
+ width: 36px;
+ height: 36px;
+ flex: none;
+ border: 1px solid #fff9e882;
+ border-radius: 50%;
+ color: #fff6e6;
+ background: #18151045;
+}
+
+.sign-in-brand-en {
+ margin-left: 6px;
+ padding-left: 16px;
+ border-left: 1px solid #fff9e855;
+ color: #fff5e0c2;
+ font-size: 10px;
+ font-weight: 400;
+ letter-spacing: .12em;
+}
+
+.sign-in-intro-copy {
+ max-width: 560px;
+ margin-top: auto;
+ padding-bottom: clamp(32px, 5vh, 70px);
+}
+
+.sign-in-overline {
+ margin-bottom: 15px;
+ color: #ead7b9;
+ font-size: 12px;
+ letter-spacing: .14em;
+}
+
+.sign-in-intro-copy h1 {
+ color: #fffdf8;
+ font-family: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+ font-size: clamp(32px, 3.7vw, 52px);
+ font-weight: 500;
+ line-height: 1.24;
+ letter-spacing: 0;
+}
+
+.sign-in-intro-copy>p:last-child {
+ margin-top: 16px;
+ color: #f0e9dd;
+ font-size: 14px;
+ line-height: 1.8;
+}
+
+.sign-in-visual-meta {
+ display: flex;
+ justify-content: space-between;
+ gap: 16px;
+ color: #fff9edc7;
+ font-size: 11px;
+ letter-spacing: .06em;
+}
+
+.sign-in-intro .brand-facets { display: none; }
+
+.sign-in-panel {
+ display: flex;
+ flex-direction: column;
+ justify-content: space-between;
+ min-width: 0;
+ padding: clamp(30px, 3.2vw, 56px) clamp(28px, 5.3vw, 88px) 26px;
+ background: #fdfcf9;
+}
+
+.sign-in-panel-brand {
+ display: flex;
+ align-items: center;
+ gap: 9px;
+ color: #625d53;
+ font-size: 13px;
+ font-weight: 600;
+}
+
+.sign-in-panel-dot {
+ width: 8px;
+ height: 8px;
+ border-radius: 50%;
+ background: #98784f;
+ box-shadow: 0 0 0 4px #98784f16;
+}
+
+.sign-in-panel-brand small {
+ margin-left: auto;
+ color: #8e887e;
+ font-size: 11px;
+ font-weight: 400;
+}
+
+.sign-in-panel-content {
+ width: 100%;
+ max-width: 420px;
+ align-self: center;
+ margin: 40px auto;
+}
+
+.sign-in-welcome {
+ margin-bottom: 10px;
+ color: #967751;
+ font-size: 10px;
+ letter-spacing: .18em;
+}
+
+.sign-in-header h2 {
+ color: #282620;
+ font-family: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+ font-size: 30px;
+ font-weight: 500;
+ line-height: 1.35;
+ letter-spacing: 0;
+}
+
+.sign-in-header>p:last-child {
+ margin-top: 9px;
+ color: #858075;
+ font-size: 13px;
+}
+
+.sign-in-choices {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 10px;
+ margin: 26px 0 23px;
+}
+
+.sign-in-choices button {
+ position: relative;
+ display: grid;
+ grid-template-columns: auto minmax(0, 1fr);
+ align-items: center;
+ gap: 10px;
+ min-width: 0;
+ min-height: 68px;
+ padding: 10px 12px;
+ border: 1px solid #e5e1d8;
+ border-radius: 3px;
+ background: #fffefa;
+ color: #555148;
+ text-align: left;
+ transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sign-in-choices button:hover { background: #f8f5ee; }
+
+.sign-in-choices button[aria-pressed=true] {
+ border-color: #8b6b43;
+ background: #f5f0e7;
+ box-shadow: inset 0 0 0 1px #8b6b43;
+ color: #5e4629;
+}
+
+.sign-in-choice-icon { color: #8b8478; }
+.sign-in-choices button[aria-pressed=true] .sign-in-choice-icon { color: #876842; }
+
+.sign-in-selected {
+ position: absolute;
+ top: 7px;
+ right: 7px;
+ color: #8b6b43;
+}
+
+.sign-in-choices strong,
+.sign-in-choices small { display: block; }
+.sign-in-choices strong { font-size: 13px; font-weight: 600; }
+.sign-in-choices small { margin-top: 3px; color: #8b867c; font-size: 11px; line-height: 1.4; }
+
+.sign-in-fields { display: grid; gap: 15px; }
+.sign-in-field { display: grid; gap: 6px; }
+.sign-in-field label { color: #39372f; font-size: 12px; font-weight: 600; }
+
+.sign-in-input {
+ display: flex;
+ align-items: center;
+ gap: 9px;
+ min-height: 48px;
+ padding-left: 12px;
+ border: 1px solid #ded9cf;
+ border-radius: 3px;
+ color: #8c867a;
+ background: #fffefa;
+}
+
+.sign-in-input:focus-within {
+ border-color: #967751;
+ box-shadow: 0 0 0 2px #9677511c;
+}
+
+.sign-in-input input {
+ flex: 1;
+ width: 100%;
+ min-width: 0;
+ min-height: 46px;
+ padding: 8px 8px 8px 0;
+ border: 0;
+ border-radius: 3px;
+ background: transparent;
+ color: #282620;
+}
+
+.sign-in-input input:focus-visible { outline: 0; }
+.sign-in-input input::placeholder { color: #9a958a; }
+.sign-in-input .sign-in-password-toggle { width: 44px; height: 44px; flex: none; margin-right: 1px; }
+
+.sign-in .sign-in-action {
+ display: flex;
+ justify-content: space-between;
+ min-height: 48px;
+ padding-inline: 16px;
+ border-radius: 3px;
+ font-weight: 500;
+}
+
+.sign-in .sign-in-action.button.primary {
+ border-color: #292824;
+ background: #292824;
+ box-shadow: none;
+}
+
+.sign-in .sign-in-action.button.primary:hover { border-color: #4c473e; background: #4c473e; }
+.sign-in-fields .alert { margin: 0; }
+.sign-in-unavailable { color: var(--muted); font-size: 13px; }
+
+.sign-in-help {
+ display: flex;
+ align-items: flex-start;
+ gap: 8px;
+ margin-top: 21px;
+ padding-top: 15px;
+ border-top: 1px solid #e8e4dc;
+ color: #817b70;
+ font-size: 12px;
+}
+
+.sign-in-help svg { margin-top: 1px; color: #8a785d; }
+
+.sign-in-panel-foot {
+ display: flex;
+ justify-content: space-between;
+ gap: 12px;
+ color: #8b867c;
+ font-size: 10px;
+}
+
+@media (max-width: 900px) {
+ .sign-in { padding: 16px; }
+ .sign-in-frame { grid-template-columns: minmax(0, .92fr) minmax(390px, 1.08fr); min-height: calc(100dvh - 32px); }
+ .sign-in-panel { padding-inline: 30px; }
+}
+
+@media (max-width: 680px) {
+ .sign-in { min-height: 100dvh; padding: 0; background: #fdfcf9; }
+ .sign-in-frame { display: flex; flex-direction: column; width: 100%; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
+ .sign-in-intro { min-height: 220px; flex: none; padding: 22px 22px 18px; }
+ .sign-in-visual-image { background-position: center 45%; }
+ .sign-in-mark { width: 32px; height: 32px; }
+ .sign-in-brand { font-size: 13px; gap: 8px; }
+ .sign-in-brand-en { display: none; }
+ .sign-in-intro-copy { padding-bottom: 14px; }
+ .sign-in-overline { margin-bottom: 6px; font-size: 10px; }
+ .sign-in-intro-copy h1 { font-size: 25px; }
+ .sign-in-intro-copy>p:last-child { margin-top: 5px; font-size: 12px; }
+ .sign-in-visual-meta { font-size: 9px; }
+ .sign-in-panel { flex: 1; padding: 20px 22px max(18px, env(safe-area-inset-bottom)); }
+ .sign-in-panel-content { margin: 28px auto; }
+ .sign-in-header h2 { font-size: 26px; }
+ .sign-in-choices { margin: 20px 0; gap: 8px; }
+ .sign-in-choices button { min-height: 66px; gap: 7px; padding: 9px; }
+ .sign-in-choices strong { font-size: 12px; }
+ .sign-in-choices small { font-size: 10px; }
+ .sign-in-choice-icon { width: 18px; height: 18px; }
+ .sign-in-input input { font-size: 16px; }
+ .sign-in-panel-foot { font-size: 9px; }
+}
+
+@media (max-width: 360px) {
+ .sign-in-intro { min-height: 160px; padding-block: 16px 12px; }
+ .sign-in-intro-copy { padding-bottom: 8px; }
+ .sign-in-intro-copy>p:last-child,.sign-in-visual-meta { display: none; }
+ .sign-in-panel { padding: 10px 17px max(10px, env(safe-area-inset-bottom)); }
+ .sign-in-panel-content { margin: 12px auto; }
+ .sign-in-panel-foot { display: none; }
+ .sign-in-welcome { margin-bottom: 4px; }
+ .sign-in-header h2 { font-size: 23px; }
+ .sign-in-header>p:last-child { margin-top: 4px; font-size: 12px; }
+ .sign-in-choices { margin: 12px 0; }
+ .sign-in-choices button { min-height: 54px; }
+ .sign-in-fields { gap: 9px; }
+ .sign-in-field { gap: 3px; }
+ .sign-in-input,.sign-in-input input { min-height: 42px; }
+ .sign-in .sign-in-action { min-height: 44px; }
+ .sign-in-help { margin-top: 10px; padding-top: 8px; font-size: 11px; }
+ .sign-in-choices button { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+ .sign-in-choice-icon { display: none; }
+ .sign-in-choices small { max-width: 100%; overflow-wrap: anywhere; }
+}
+
+@media (forced-colors: active) {
+ .sign-in-input input:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+ .sign-in-choices button[aria-pressed=true] { border-color: Highlight; }
+}

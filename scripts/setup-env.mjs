@@ -1,0 +1,3 @@
+import {randomBytes} from 'node:crypto';import {writeFile} from 'node:fs/promises';
+const password=randomBytes(24).toString('hex'),secret=randomBytes(32).toString('hex');
+await writeFile('.env',`APP_ENV=development\nHOST=127.0.0.1\nPORT=4318\nAPP_ORIGIN=http://127.0.0.1:4327\nDATABASE_URL=postgresql://supplier_app:${password}@127.0.0.1:55439/supplier_dev\nAIBJ_PUSH_SECRET=${secret}\nAIBJ_KEY_ID=local-development\nAIBJ_SOURCE_ENV=开发\nAIBJ_DATA_SCOPE=隔离测试\nSESSION_HOURS=12\nFEISHU_APP_ID=\nFEISHU_APP_SECRET=\nFEISHU_REDIRECT_URI=http://127.0.0.1:4327/api/auth/feishu/callback\n`,{flag:'wx'});console.log('已创建本地随机凭据配置，未输出密码。');

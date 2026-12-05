@@ -1,0 +1,11 @@
+export const ORDER_DEFAULT_ROW_HEIGHT=80;
+export const ORDER_MIN_ROW_HEIGHT=56;
+export const ORDER_MAX_ROW_HEIGHT=600;
+export const ORDER_MAX_COLUMN_WIDTH=1000;
+export const ORDER_CHECKBOX_WIDTH=44;
+export const ORDER_INDEX_WIDTH=52;
+export const ORDER_BATCH_INDEX_WIDTH=68;
+export const ORDER_MIN_COLUMN_WIDTH=80;
+export const clampOrderColumnWidth=(width:number)=>Math.min(ORDER_MAX_COLUMN_WIDTH,Math.max(ORDER_MIN_COLUMN_WIDTH,Math.round(width)));
+export const clampOrderRowHeight=(height:number)=>Math.min(ORDER_MAX_ROW_HEIGHT,Math.max(ORDER_MIN_ROW_HEIGHT,Math.round(height)));
+export const orderRowTextLineCount=(rowHeight:number)=>Math.max(2,Math.floor((rowHeight-12)/20));
