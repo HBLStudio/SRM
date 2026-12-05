@@ -90,11 +90,14 @@ export function OrderDetail(){
   onSave:()=>{void savePurchaseNo();},
  });
  const replyId=user.role==='supplier'?o?.changes?.find(change=>change.status==='pending'||(change.status==='resuming'&&change.resumeNotifiedAt))?.id:undefined;
+ const loadedOrderId=o?.id;
  useEffect(()=>{
-  if(hash!=='#supplier-replies'||!replyId)return;
-  const target=document.getElementById('supplier-replies');
+  if(!loadedOrderId||loadedOrderId!==id)return;
+  const targetId=hash.slice(1);
+  if(targetId==='supplier-replies'?!replyId:!['order-changes','order-shipments','order-source'].includes(targetId))return;
+  const target=document.getElementById(targetId);
   target?.focus({preventScroll:true});target?.scrollIntoView({block:'start'});
- },[hash,replyId]);
+ },[hash,id,loadedOrderId,replyId]);
 
  useEffect(()=>{
   numberCheckVersion.current++;
@@ -240,7 +243,7 @@ export function OrderDetail(){
     <div><dt>剩余应发</dt><dd>{qty(o.remainingQuantity)} {unit}</dd></div>
    </dl>
    <nav className="inset order-detail-nav" aria-label="订单详情分区">
-    <a href="#order-details">订单资料</a>{!supplier&&!isManual&&<a href="#order-source">来源资料</a>}{currentChange&&<a href="#order-changes">待确认变更</a>}<a href="#order-shipments">正式发货记录</a>
+    <a href="#order-details">订单资料</a>{!supplier&&!isManual&&<a href="#order-source">来源资料</a>}<a href="#order-changes">变更记录</a><a href="#order-shipments">正式发货记录</a>
    </nav>
   </section>
   {o.productionState!=='normal'&&<div className="alert warning"><WarningCircle size={24}/><span>{o.productionState==='pause_requested'?'采购要求暂停生产。确认收到与同意最终取消是两件事，请分别回复。':'正在协商恢复生产。请采购通知，再由供应商确认恢复。'}<small>已实际发出的货物仍可如实补录，最终数量按最新已发记录核对。</small></span></div>}
@@ -354,9 +357,12 @@ export function OrderDetail(){
       </ul>
      </div>
     </section>}
-    {o.changes.length>0&&<section id="order-changes" className="order-detail-section" aria-label="协商与回复"><h2 className="standalone-title">协商与回复</h2>{[...o.changes].sort((first,second)=>Number(second.id===currentChange?.id)-Number(first.id===currentChange?.id)).map(c=><ChangePanel key={c.id} change={c} order={o} reload={r.reload} replyTarget={c.id===replyId}/>)}</section>}
-    <section className="panel order-detail-section" id="order-shipments">
-     <div className="section-head"><h2>正式发货记录</h2><Badge>{o.shipments.length} 批</Badge></div>
+    <section id="order-changes" className="order-detail-section" aria-labelledby="order-changes-title" tabIndex={-1}>
+     <h2 id="order-changes-title" className="standalone-title">变更记录</h2>
+     {o.changes.length===0?<div className="panel"><Empty>这笔订单暂无变更记录。</Empty></div>:[...o.changes].sort((first,second)=>Number(second.id===currentChange?.id)-Number(first.id===currentChange?.id)).map(c=><ChangePanel key={c.id} change={c} order={o} reload={r.reload} replyTarget={c.id===replyId}/>)}
+    </section>
+    <section className="panel order-detail-section" id="order-shipments" aria-labelledby="order-shipments-title" tabIndex={-1}>
+     <div className="section-head"><h2 id="order-shipments-title">正式发货记录</h2><Badge>{o.shipments.length} 批</Badge></div>
      {!o.shipments.length?<Empty>尚无正式发货。保存的草稿不显示在这里。</Empty>:<div className="shipment-history">{o.shipments.map((s,i)=><article key={s.id}><div className="timeline-dot"/><div><strong>{qty(s.quantity)} {unit}</strong>{s.shipmentNo&&<span className="mono muted"> · {s.shipmentNo}</span>}<span className="muted"> · {s.shippedOn} 发货</span>{(s.singleSilverWeight||s.totalSilverWeight||s.stoneWeight)&&<p className="muted">单个银重：{s.singleSilverWeight||'—'} · 总银重：{s.totalSilverWeight||'—'} · 石头重量：{s.stoneWeight||'—'}</p>}<p>{s.note||'无补充说明'}</p><small>{s.actorName} · {time(s.createdAt)} 确认</small></div><Badge>第{o.shipments.length-i}批</Badge></article>)}</div>}
      <p className="panel-note">正式记录保存实际发货事实。更正、作废及删除规则尚待确认，初版暂不提供入口。</p>
     </section>

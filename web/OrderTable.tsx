@@ -13,6 +13,7 @@ import {OrderGridResizeHandle} from './OrderGridResizeHandle';
 import {OrderColumnHelp,orderColumnIcon} from './OrderColumnHelp';
 import {OrderImageCell,OrderImagePreviewProvider} from './OrderImagePreview';
 import {OrderTableScroller,useOrderPageTableHeader} from './OrderTableScroller';
+import {useOrderVisibleRows} from './useOrderVisibleRows';
 import type {OrderHorizontalScrollbarPosition,OrderScrollMode} from './OrderWorkbenchControls';
 import {ORDER_BATCH_INDEX_WIDTH,ORDER_CHECKBOX_WIDTH,ORDER_DEFAULT_ROW_HEIGHT,ORDER_INDEX_WIDTH,ORDER_MAX_COLUMN_WIDTH,ORDER_MAX_ROW_HEIGHT,ORDER_MIN_COLUMN_WIDTH,ORDER_MIN_ROW_HEIGHT,orderRowTextLineCount} from './order-grid-sizing';
 
@@ -178,6 +179,15 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  const selecting=useRef<SelectionDrag|null>(null);
  const suppressCellClick=useRef(false);
  const scrollRef=useRef<HTMLDivElement>(null);
+ const windowRows=!compact&&orders.length>100;
+ const multilineEditRow=cellEdit&&(cellEdit.column==='requirements'||cellEdit.column==='notes')?cellEdit.orderId:null;
+ const getRowHeight=(order:Order)=>heightPreview?.id===order.id?heightPreview.height:rowHeights[order.id]??defaultRowHeight;
+ const windowHeights=useMemo(()=>orders.map(order=>{
+  const height=heightPreview?.id===order.id?heightPreview.height:rowHeights[order.id]??defaultRowHeight;
+  if(multilineEditRow===order.id)return Math.max(height,168);
+  return windowRows&&order.sourceConflict&&(order.replyKind||Number(order.pendingCount)>0)?Math.max(height,72):height;
+ }),[orders,heightPreview,rowHeights,defaultRowHeight,multilineEditRow,windowRows]);
+ const rowWindow=useOrderVisibleRows(windowHeights,windowRows,scrollMode,scrollRef);
  useLayoutEffect(()=>{
   const anchor=batchAnchor.current;batchAnchor.current=null;
   if(!anchor?.button.isConnected)return;
@@ -447,7 +457,9 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    if(rect.left<left)scroll.scrollLeft+=rect.left-left;
    else if(rect.right>right)scroll.scrollLeft+=rect.right-right;
   }
-  if(rect.top<0||rect.bottom>window.innerHeight)cell.scrollIntoView({block:'nearest',inline:'nearest'});
+  const headerBottom=scrollMode==='list'?headRef.current?.getBoundingClientRect().bottom??viewport.top:Math.max(0,document.querySelector('.topbar')?.getBoundingClientRect().bottom??0);
+  const viewportBottom=scrollMode==='list'?viewport.top+scroll.clientHeight:window.innerHeight;
+  if(rect.top<headerBottom||rect.bottom>viewportBottom)cell.scrollIntoView({block:'center',inline:'nearest'});
  }
  function beginCellEdit(row:Order,column:string,value=cellText(row,column)){
   if(compact||!canPaste||cellSavingRef.current||pasteSaving||!isEditable(row,column))return;
@@ -682,43 +694,39 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
     {label:'登记发货',icon:<Truck size={16}/>,href:`${href}#order-shipments`,disabled:!canShip,hint:canShip?`剩余 ${qty(o.remainingQuantity)} ${o.unit||'件'}`:o.productionState!=='normal'?'当前生产状态暂不可登记发货':'订单已发齐或暂无待发数量'},
     {label:'处理协商',icon:<MessageSquareMore size={16}/>,href:`${href}#supplier-replies`,disabled:!hasPending&&!replyMode,hint:hasPending?`有 ${o.pendingCount} 项待回复协商`:replyMode?undefined:'暂无待回复协商'},
    );
-   return items;
   }
-  if(o.canManage===false)return items;
+  if(!isSupplier&&o.canManage!==false){
+   items.push({label:'下发订单',icon:<Send size={16}/>,disabled:!canPaste||o.status!=='review',hint:o.status==='review'?(canPaste?'确认并下发给供应商':'当前角色无权下发'):'订单已下发给供应商',run:()=>{setPublishTarget(o);setPublishNumber(o.purchaseNo??'');setPublishError('');}});
+   if(o.sourceConflict)items.push({label:'核对来源差异',icon:<AlertCircle size={16}/>,href:`${href}#order-source`,hint:'来源有新版本待核对'});
+  }
   items.push(
-   {label:'下发订单',icon:<Send size={16}/>,disabled:!canPaste||o.status!=='review',hint:o.status==='review'?(canPaste?'确认并下发给供应商':'当前角色无权下发'):'订单已下发给供应商',run:()=>{setPublishTarget(o);setPublishNumber(o.purchaseNo??'');setPublishError('');}},
-   o.sourceConflict?{label:'核对来源差异',icon:<AlertCircle size={16}/>,href:`${href}#order-source`,hint:'来源有新版本待核对'}:
-    {label:hasPending&&published?'查看待回复协商':'变更记录',icon:<FilePenLine size={16}/>,href:`${href}#order-changes`,disabled:!published,hint:!published?'订单下发后可发起变更或取消':hasPending?`有 ${o.pendingCount} 项待回复协商`:'发起变更或取消协商'},
-   {label:'查看发货记录',icon:<Truck size={16}/>,href:`${href}#order-shipments`,disabled:!published,hint:published?`已发 ${qty(o.shippedQuantity)} / ${qty(o.effectiveQuantity)} ${o.unit||'件'}`:'订单下发后记录发货进度'},
+   {label:'查看变更记录',icon:<FilePenLine size={16}/>,href:`${href}#order-changes`,hint:hasPending?`有 ${o.pendingCount} 项待回复协商`:undefined},
+   {label:'查看发货记录',icon:<Truck size={16}/>,href:`${href}#order-shipments`},
   );
   return items;
  }
 
- const tableNode=(
-    <table data-unpin-number={unpinNumber||undefined} className={'order-table '+(compact?'compact-table':'grid-table')+(hasChildren?' batch-tree':'')} style={tableStyle} onKeyDown={onTableKeyDown} onClickCapture={onTableClickCapture} onCopy={onTableCopy} onPaste={onTablePaste}>
-    <caption className="visually-hidden">采购订单明细表格</caption>
-    {!compact&&<colgroup>{colWidths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>}
-    <thead ref={headRef} data-order-table-head>
-     <tr>
-      {!compact&&<th scope="col" className="order-select-col col-sticky-select"><input ref={headerCheckbox} type="checkbox" aria-label={hasChildren?'选择本页可见采购订单':'选择本页采购订单'} checked={allPageSelected} disabled={!orders.length} onChange={event=>{clearGridSelection();onToggleVisible?.(event.target.checked,orders.map(order=>order.id));}}/></th>}
-      {!compact&&<th scope="col" className="order-index-col">#</th>}
-      <th scope="col" aria-label="采购单号" tabIndex={compact?undefined:-1} data-column-access={headerAccess('number')} {...headerSelection('number')} className={compact?'col-sticky-left':'col-sticky-left order-number-col'}>{headerContent({id:'number',label:'采购单号'},!compact?renderHeaderMenu?.({id:'number',label:'采购单号'}):undefined)}{!compact&&columnResize('number','采购单号')}</th>
-      {!compact&&<th scope="col" aria-label="采购批次号" tabIndex={-1} data-column-access="readonly" {...headerSelection('sourceBatchNo')}>{headerContent({id:'sourceBatchNo',label:'采购批次号'},renderHeaderMenu?.({id:'sourceBatchNo',label:'采购批次号'}))}{columnResize('sourceBatchNo','采购批次号')}</th>}
-      {displayColumns.map(column=><th key={column.id} scope="col" aria-label={column.label} data-order-column={column.id} tabIndex={-1} data-column-access={headerAccess(column.id)} {...headerSelection(column.id)} className="order-resizable-column" style={{width:widthOf(column.id)}}>{headerContent(column,renderHeaderMenu?.(column))}{columnResize(column.id,column.label)}</th>)}
-     </tr>
-    </thead>
-    <tbody>
-     {visibleRows.map(({order:o,group,index,childIndex,expanded})=>{
+ const pinnedRows=new Set([activeCell?.row,cellEdit?.orderId,heightPreview?.id]);
+ const renderedRows:ReactNode[]=[];
+ let nextRenderedIndex=0;
+ const rowSpacer=(from:number,to:number)=>{
+  if(to<=from)return;
+  const height=rowWindow.offsets[to]!-rowWindow.offsets[from]!;
+  renderedRows.push(<tr key={`order-gap-${from}`} aria-hidden="true" className="order-window-spacer"><td colSpan={cellColumns.length+2} style={{height}}/></tr>);
+ };
+ visibleRows.forEach(({order:o,group,index,childIndex,expanded},visibleIndex)=>{
+      if(windowRows&&(visibleIndex<rowWindow.start||visibleIndex>=rowWindow.end)&&!pinnedRows.has(o.id))return;
+      rowSpacer(nextRenderedIndex,visibleIndex);
+      nextRenderedIndex=visibleIndex+1;
       const overdue=isOverdue(o);
       const paused=o.productionState==='pause_requested';
       const batchNo=o.sourceBatchNo,childCount=group.length-1,isParent=Boolean(batchNo&&childCount&&!childIndex);
       const rowNumber=(page-1)*pageSize+index+1;
-      const rowHeight=heightPreview?.id===o.id?heightPreview.height:rowHeights[o.id]??defaultRowHeight;
-      const editingMultiline=cellEdit?.orderId===o.id&&(cellEdit.column==='requirements'||cellEdit.column==='notes');
-      const displayRowHeight=editingMultiline?Math.max(rowHeight,168):rowHeight;
+      const rowHeight=getRowHeight(o);
+      const displayRowHeight=windowHeights[visibleIndex]!;
       const textLines=orderRowTextLineCount(displayRowHeight);
-      const menuLabel=[o.purchaseNo||o.sku||'采购单号待填写',o.replyKind].filter(Boolean).join(' · ');
-      return <tr key={o.id} {...workbenchRowMenu(openMenu,menuLabel,()=>rowMenuItems(o))} style={{'--order-row-height':`${displayRowHeight}px`,'--order-text-lines':textLines} as CSSProperties} data-row-checked={!compact&&selected.has(o.id)||undefined} data-row-focused={!compact&&activeCell?.row===o.id||undefined} className={'order-row'+(paused?' row-urgent':overdue?' row-overdue':'')}>
+      const menuLabel=[o.purchaseNo?.trim()||'采购单号待填写',o.sku?.trim()||'SKU 未填写',o.replyKind].filter(Boolean).join(' · ');
+      renderedRows.push(<tr key={o.id} aria-rowindex={windowRows?visibleIndex+2:undefined} {...workbenchRowMenu(openMenu,menuLabel,()=>rowMenuItems(o))} style={{'--order-row-height':`${displayRowHeight}px`,'--order-text-lines':textLines} as CSSProperties} data-row-checked={!compact&&selected.has(o.id)||undefined} data-row-focused={!compact&&activeCell?.row===o.id||undefined} className={'order-row'+(paused?' row-urgent':overdue?' row-overdue':'')}>
        {!compact&&<td className="order-select-col col-sticky-select"><input type="checkbox" aria-label={`选择采购订单 ${o.purchaseNo||'采购单号待填写'}`} checked={selected.has(o.id)} onChange={()=>{clearGridSelection();onToggleSelected?.(o.id);}}/></td>}
        {!compact&&<td className="order-index-col"><span className="order-hierarchy-index">
         {isParent&&batchNo&&<button type="button" className="order-batch-toggle" aria-expanded={expanded} aria-label={`${expanded?'收起':'展开'}采购批次 ${batchNo}（${childCount} 条子记录）`} title={`${expanded?'收起':'展开'} ${childCount} 条子记录`} onClick={event=>toggleBatch(batchNo,group,expanded,event.currentTarget)}>{expanded?<CaretDown size={14}/>:<CaretRight size={14}/>}</button>}
@@ -736,9 +744,24 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
         const content=gridCellContent(column.id,o);
         return <td key={column.id} {...cellProps(o,column.id)} className={`${['purchaseDate','dueDate','effectiveQuantity','shippedQuantity','remainingQuantity','silverPrice','stoneWeight','singleSilverWeight','totalSilverWeight','laborFee','versionFee','totalAmount'].includes(column.id)?'numeric ':''}${column.id==='supplier'?'cell-supplier ':''}${isImage?'cell-thumb ':''}${column.id==='sku'?'cell-sku ':''}${isText?'cell-text ':''}${column.id==='status'?'order-status-cell cell-nowrap':column.id==='sku'||column.id==='supplier'||isText||isImage?'':'cell-nowrap'}`} title={cellTitle}>{compact?content:<div className={`order-row-cell${isImage?' is-attachment':''}`}><div className="order-row-cell-scroll">{content}</div></div>}{!compact&&fillHandle(o,column.id)}</td>;
        })}
-      </tr>;
-     })}
-    </tbody>
+      </tr>);
+ });
+ rowSpacer(nextRenderedIndex,visibleRows.length);
+
+ const tableNode=(
+    <table aria-rowcount={windowRows?orders.length+1:undefined} data-windowed={windowRows||undefined} data-unpin-number={unpinNumber||undefined} className={'order-table '+(compact?'compact-table':'grid-table')+(hasChildren?' batch-tree':'')} style={tableStyle} onKeyDown={onTableKeyDown} onClickCapture={onTableClickCapture} onCopy={onTableCopy} onPaste={onTablePaste}>
+    <caption className="visually-hidden">采购订单明细表格</caption>
+    {!compact&&<colgroup>{colWidths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>}
+    <thead ref={headRef} data-order-table-head>
+     <tr>
+      {!compact&&<th scope="col" className="order-select-col col-sticky-select"><input ref={headerCheckbox} type="checkbox" aria-label={hasChildren?'选择本页可见采购订单':'选择本页采购订单'} checked={allPageSelected} disabled={!orders.length} onChange={event=>{clearGridSelection();onToggleVisible?.(event.target.checked,orders.map(order=>order.id));}}/></th>}
+      {!compact&&<th scope="col" className="order-index-col">#</th>}
+      <th scope="col" aria-label="采购单号" tabIndex={compact?undefined:-1} data-column-access={headerAccess('number')} {...headerSelection('number')} className={compact?'col-sticky-left':'col-sticky-left order-number-col'}>{headerContent({id:'number',label:'采购单号'},!compact?renderHeaderMenu?.({id:'number',label:'采购单号'}):undefined)}{!compact&&columnResize('number','采购单号')}</th>
+      {!compact&&<th scope="col" aria-label="采购批次号" tabIndex={-1} data-column-access="readonly" {...headerSelection('sourceBatchNo')}>{headerContent({id:'sourceBatchNo',label:'采购批次号'},renderHeaderMenu?.({id:'sourceBatchNo',label:'采购批次号'}))}{columnResize('sourceBatchNo','采购批次号')}</th>}
+      {displayColumns.map(column=><th key={column.id} scope="col" aria-label={column.label} data-order-column={column.id} tabIndex={-1} data-column-access={headerAccess(column.id)} {...headerSelection(column.id)} className="order-resizable-column" style={{width:widthOf(column.id)}}>{headerContent(column,renderHeaderMenu?.(column))}{columnResize(column.id,column.label)}</th>)}
+     </tr>
+    </thead>
+    <tbody ref={rowWindow.bodyRef}>{renderedRows}</tbody>
    </table>
  );
  return <OrderImagePreviewProvider>

@@ -500,7 +500,8 @@ test('行右键菜单快捷下发、标签与人员头像组件在订单列表�
  await expect(secondRow.locator('td[data-column-id="follower"] .person-badge-avatar')).toContainText('跟单');
  await secondRow.locator('.order-index-col').click({button:'right'});
  await expect(page.getByRole('menuitem',{name:'下发订单'})).toBeDisabled();
- await expect(page.getByRole('menuitem',{name:'查看待回复协商'})).toHaveAttribute('href','/orders/o-pub#order-changes');
+ await expect(page.getByRole('menu',{name:'PO-PUB-02 · K18-N02的菜单'})).toBeVisible();
+ await expect(page.getByRole('menuitem',{name:'查看变更记录'})).toHaveAttribute('href','/orders/o-pub#order-changes');
  await page.screenshot({path:testInfo.outputPath('desktop-tags-person-actions.png')});
 
  await firstRow.locator('.order-index-col').click({button:'right'});
@@ -514,6 +515,96 @@ test('行右键菜单快捷下发、标签与人员头像组件在订单列表�
  await publishModal.getByRole('button',{name:'确认下发'}).click();
  await expect(publishModal).toHaveCount(0);
  expect(publishedBody).toEqual({purchaseNo:'PO-MANUAL-99'});
+});
+
+for(const viewport of [{width:1697,height:956},{width:320,height:720}]){
+ test.describe(`单条历史 ${viewport.width}`,()=>{
+ test.use({hasTouch:viewport.width===320});
+ test(`单条采购订单可直达本单历史（${viewport.width} 像素）`,async({page},info)=>{
+  await page.setViewportSize(viewport);
+  const orderBase={orderSource:'manual',category:'银',supplierName:'测试供应商',unit:'件',effectiveQuantity:'10',shippedQuantity:'0',remainingQuantity:'10',productionState:'normal',pendingCount:0};
+  const review={...orderBase,id:'history-review',purchaseNo:'',sku:'SAME-SKU',status:'review',canManage:true};
+  const published={...orderBase,id:'history-published',purchaseNo:'PO-HISTORY',sku:'SAME-SKU',status:'published',canManage:false,shippedQuantity:'3',remainingQuantity:'7'};
+  await page.route('**/api/auth/me',route=>route.fulfill({json:buyer}));
+  await page.route('**/api/auth/options',route=>route.fulfill({json:{feishuConfigured:true,environment:'development',serverDate:'2026-12-05'}}));
+  await page.route('**/api/orders/summary',route=>route.fulfill({json:{metrics:{total:2,review:1,pendingShip:1},attention:[],supplierNames:[]}}));
+  await page.route('**/api/orders?**',route=>route.fulfill({json:{items:[review,published],total:2,totalGroups:2,page:1,pageSize:10}}));
+  await page.route('**/api/orders/history-review',route=>route.fulfill({json:{...review,changes:[],shipments:[],draft:null}}));
+  await page.route('**/api/orders/history-published',route=>route.fulfill({json:{...published,changes:[],draft:null,shipments:[{id:'shipment-only-here',quantity:'3',shippedOn:'2026-12-05',note:'这笔订单的发货备注',actorName:'供应商文员',createdAt:'2026-12-05T03:00:00Z'}]}}));
+
+  const openRow=async(label:string,index:number)=>{
+   if(viewport.width===320)await page.getByRole('button',{name:`打开${label}的菜单`}).tap();
+   else await page.locator('.order-table tbody .order-index-col').nth(index).click({button:'right'});
+   const menu=page.getByRole('menu',{name:`${label}的菜单`});
+   await expect(menu).toBeInViewport({ratio:1});
+   await expect(menu).toHaveCSS('background-color','rgb(255, 255, 255)');
+   await expect(menu).not.toHaveCSS('box-shadow','none');
+   return menu;
+  };
+  await page.goto('/orders');
+  const reviewMenu=await openRow('采购单号待填写 · SAME-SKU',0);
+  await expect(reviewMenu.getByRole('menuitem',{name:'查看发货记录'})).toBeEnabled();
+  await page.screenshot({path:info.outputPath(`单条菜单-${viewport.width}.png`)});
+  await reviewMenu.getByRole('menuitem',{name:'查看变更记录'}).click();
+  await expect(page).toHaveURL(/\/history-review#order-changes$/);
+  const changes=page.getByRole('region',{name:'变更记录',exact:true});
+  await expect(changes).toBeInViewport();
+  await expect(changes).toBeFocused();
+  await expect(changes).toContainText('这笔订单暂无变更记录');
+  await page.getByRole('link',{name:'返回订单'}).click();
+  const publishedMenu=await openRow('PO-HISTORY · SAME-SKU',1);
+  await expect(publishedMenu.getByRole('menuitem',{name:'下发订单'})).toHaveCount(0);
+  await publishedMenu.getByRole('menuitem',{name:'查看发货记录'}).click();
+  await expect(page).toHaveURL(/\/history-published#order-shipments$/);
+  const shipments=page.getByRole('region',{name:'正式发货记录',exact:true});
+  await expect(shipments).toBeFocused();
+  await expect(shipments.getByText('这笔订单的发货备注')).toBeInViewport();
+ });
+ });
+}
+
+test('500 条采购订单滚动时按视口绘制并保留整页选择范围',async({page},info)=>{
+ test.setTimeout(60_000);
+ await page.setViewportSize({width:1697,height:956});
+ const orders=Array.from({length:500},(_,index)=>({id:`large-${index}`,purchaseNo:`PO-${index}`,sku:`SKU-${index}`,orderSource:'manual',category:'银',status:'review',productionState:'normal',requirements:'使用确认样并核对尺寸',supplierName:'测试供应商',unit:'件',effectiveQuantity:'5',shippedQuantity:'0',remainingQuantity:'5'}));
+ await page.route('**/api/auth/me',route=>route.fulfill({json:buyer}));
+ await page.route('**/api/auth/options',route=>route.fulfill({json:{feishuConfigured:true,environment:'development'}}));
+ await page.route('**/api/orders/summary',route=>route.fulfill({json:{metrics:{total:500,review:500},attention:[],supplierNames:[]}}));
+ await page.route('**/api/orders?**',route=>route.fulfill({json:{items:orders,total:500,totalGroups:500,page:1,pageSize:500}}));
+ await page.goto('/orders?pageSize=500');
+ const table=page.locator('.order-table');
+ const scroller=page.locator('[data-order-table-scroll]');
+ const header=table.locator('thead tr');
+ await expect(table).toHaveAttribute('aria-rowcount','501');
+ expect(await table.locator('tbody tr.order-row').count()).toBeLessThan(50);
+ await table.getByRole('checkbox',{name:'选择本页采购订单',exact:true}).check();
+ await expect(page.getByText('已选择 500 笔',{exact:true})).toBeVisible();
+ const tableBox=(await scroller.boundingBox())!;
+ await page.mouse.move(tableBox.x+420,tableBox.y+200);
+ await page.mouse.wheel(0,7850);
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(7500);
+ await expect(table.getByRole('checkbox',{name:'选择采购订单 PO-100',exact:true})).toBeChecked();
+ await expect.poll(()=>header.evaluate(element=>Math.round(element.getBoundingClientRect().top))).toBe(56);
+ await page.screenshot({path:info.outputPath('整页滚动-500条.png')});
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.getByRole('button',{name:'显示设置',exact:true}).click();
+ await page.getByRole('button',{name:'列表',exact:true}).click();
+ await page.keyboard.press('Escape');
+ const listBox=(await scroller.boundingBox())!;
+ await page.mouse.move(listBox.x+420,listBox.y+180);
+ await page.mouse.wheel(310,40_000);
+ await expect(table.getByRole('checkbox',{name:'选择采购订单 PO-499',exact:true})).toBeChecked();
+ await expect.poll(()=>scroller.evaluate(element=>element.scrollLeft)).toBeGreaterThan(0);
+ expect(await table.locator('tbody tr.order-row').count()).toBeLessThan(50);
+ await expect(page.getByRole('navigation',{name:'订单分页'})).toBeInViewport({ratio:1});
+ await table.getByRole('checkbox',{name:'选择采购订单 PO-499',exact:true}).click({button:'right'});
+ await expect(page.getByRole('menu',{name:'PO-499 · SKU-499的菜单'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ const lastNumber=table.locator('td[data-row-id="large-499"][data-column-id="number"]');
+ await lastNumber.click({position:{x:6,y:10}});
+ await page.keyboard.press('Shift+ArrowUp');
+ await expect(table.locator('td[data-row-id="large-498"][data-column-id="number"]')).toBeFocused();
+ await expect(lastNumber).toHaveAttribute('data-range-selected','true');
 });
 
 test('采购订单表格展示全部核心列、支持筛选排序搜索与字段配置、支持可选字段导出',async({page},testInfo)=>{

@@ -8,7 +8,7 @@
 .order-detail-nav a:hover{background:var(--hover)}
 .order-detail-section{scroll-margin-block-start:72px}
 
-.order-workbench,.workbench-popover,.workbench-subpopover{
+.order-workbench,.workbench-popover,.workbench-subpopover,.workbench-context-menu{
  --wb-border:#ddd6cb;
  --wb-border-soft:#ede8df;
  --wb-ink:#292824;
@@ -729,8 +729,9 @@
 [data-page-vertical-scroll="true"] [data-order-table-head]>tr{
  position:relative;
  z-index:10;
- transform:translateY(var(--wb-page-header-offset,0px));
+ will-change:transform;
 }
+.app-shell:has(.order-workbench[data-fit-viewport]) .topbar{background:#fffefa;backdrop-filter:none}
 
 .order-workbench .order-table.grid-table th,.order-workbench .order-table.grid-table td{
  padding:0 11px;
@@ -753,6 +754,9 @@
  max-width:none;
 }
 .order-workbench .order-table.grid-table tbody tr{height:var(--order-row-height,80px)}
+.order-workbench .order-table.grid-table .order-window-spacer{height:auto;overflow-anchor:none}
+.order-workbench .order-table.grid-table .order-window-spacer>td{min-height:0;padding:0;border:0;background:transparent}
+.order-table[data-windowed=true]{overflow-anchor:none}
 .order-row-cell{
  display:flex;
  align-items:center;

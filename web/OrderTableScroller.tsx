@@ -5,38 +5,26 @@ export function tableOverflowsX(scrollWidth:number,clientWidth:number){
  return scrollWidth>clientWidth+1;
 }
 
-function wheelDeltaY(event:WheelEvent){
- if(event.deltaMode===1)return event.deltaY*16;
- if(event.deltaMode===2)return event.deltaY*window.innerHeight;
- return event.deltaY;
-}
-
-function attachPageVerticalWheel(node:HTMLElement){
- const onWheel=(event:WheelEvent)=>{
-  if(event.ctrlKey||event.defaultPrevented||event.shiftKey)return;
-  if(Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
-  event.preventDefault();
-  window.scrollBy(0,wheelDeltaY(event));
- };
- node.addEventListener('wheel',onWheel,{passive:false});
- return()=>node.removeEventListener('wheel',onWheel);
-}
-
 /** In page-scroll mode, sticky <thead> inside overflow-x:auto cannot stick to the viewport; translate it cleanly under .topbar. */
 export function useOrderPageTableHeader(headRef:RefObject<HTMLTableSectionElement|null>,pageVerticalScroll:boolean){
  useLayoutEffect(()=>{
   const head=headRef.current;
+  const row=head?.rows[0];
   const table=head?.closest('table');
-  if(!pageVerticalScroll||!head||!table||!head.closest('[data-page-vertical-scroll="true"]'))return;
+  if(!pageVerticalScroll||!head||!row||!table||!head.closest('[data-page-vertical-scroll="true"]'))return;
   const appHeader=document.querySelector<HTMLElement>('.topbar');
   let frame=0;
+  let previousOffset=0;
   const update=()=>{
    frame=0;
    const tableBox=table.getBoundingClientRect();
    const headBox=head.getBoundingClientRect();
    const top=Math.max(0,appHeader?.getBoundingClientRect().bottom??0);
    const offset=Math.min(Math.max(0,top-headBox.top),Math.max(0,tableBox.bottom-headBox.bottom));
-   head.style.setProperty('--wb-page-header-offset',`${offset}px`);
+   if(offset!==previousOffset){
+    row.style.transform=offset?`translateY(${offset}px)`:'';
+    previousOffset=offset;
+   }
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
   update();
@@ -53,7 +41,7 @@ export function useOrderPageTableHeader(headRef:RefObject<HTMLTableSectionElemen
    observer.disconnect();
    window.removeEventListener('scroll',schedule);
    window.removeEventListener('resize',schedule);
-   head.style.removeProperty('--wb-page-header-offset');
+   row.style.removeProperty('transform');
   };
  },[headRef,pageVerticalScroll]);
 }
@@ -99,13 +87,9 @@ export function OrderTableScroller({
   const table=body.querySelector('table');
   if(table)observer.observe(table);
   window.addEventListener('resize',syncMetrics);
-  const detachBodyWheel=pageVerticalScroll?attachPageVerticalWheel(body):undefined;
-  const detachReplicaWheel=pageVerticalScroll&&hScrollRef.current?attachPageVerticalWheel(hScrollRef.current):undefined;
   return()=>{
    observer.disconnect();
    window.removeEventListener('resize',syncMetrics);
-   detachBodyWheel?.();
-   detachReplicaWheel?.();
   };
  },[pageVerticalScroll,replicaPosition,scrollerRef]);
 
