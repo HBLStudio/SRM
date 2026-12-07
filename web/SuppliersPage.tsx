@@ -12,6 +12,7 @@ import {WorkbenchSearch} from './ListWorkbench';
 import {RecordWorkbenchConditions,recordFilter} from './RecordWorkbenchConditions';
 import {RecordWorkbench,type RecordColumn} from './RecordWorkbench';
 import type {WorkbenchMenuItem} from './WorkbenchMenu';
+import {DEFAULT_SUPPLIER_PASSWORD,PASSWORD_MIN_LENGTH} from '../shared/contracts';
 
 export type AccountRow={id:string;username:string;display_name:string;role:string;is_buyer?:boolean;is_follower?:boolean;supplier_id:string|null;active:boolean;must_change_password:boolean;avatar_url?:string|null};
 type SupplierRow={supplier:Supplier;account:AccountRow|null};
@@ -156,14 +157,15 @@ export function SuppliersPage(){
     <label>登录账号<input name="username" minLength={3} required maxLength={100}/></label>
     <SelectField label="所属供应商" name="supplierId" required value={selectedSupplier} onChange={next=>{setSelectedSupplier(next);setSelectedBuyer('');}} placeholder="请选择供应商" options={(r.data??[]).filter(supplier=>supplier.active).map(supplier=>({value:supplier.id,label:supplier.name}))} unavailable={r.loading?'正在读取供应商…':r.error?'读取失败，请返回列表重试。':!r.data?.some(supplier=>supplier.active)?'请先建立有效供应商档案。':undefined}/>
     <BuyerSelect value={selectedBuyer} onChange={setSelectedBuyer} assignedBuyerId={owner?.buyer_id??undefined} assignedBuyerName={owner?.buyer_name??undefined} blocked={!owner}/>
-    <label>初始密码（至少10位）<input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password"/></label>
-    <p className="hint">请另行安全交付账号和初始密码。首次登录后需改密；页面不会保存可回看的明文密码。</p>
+    <label>初始密码（至少{PASSWORD_MIN_LENGTH}位）<input name="password" type="password" required minLength={PASSWORD_MIN_LENGTH} maxLength={128} defaultValue={DEFAULT_SUPPLIER_PASSWORD} autoComplete="new-password"/></label>
+    <p className="hint">初始密码默认为 {DEFAULT_SUPPLIER_PASSWORD}，可在保存前修改。首次登录后需改密；页面不会保存可回看的明文密码。</p>
    </ManagementForm>
   </Modal>}
   {reset&&<Modal title={'重置密码 · '+reset.display_name} onClose={()=>setReset(null)} busy={modalBusy}>
    <ManagementForm path={`/admin/users/${reset.id}/reset-password`} onBusyChange={setModalBusy} done={()=>{setReset(null);reloadAll();}}>
     <div className="alert warning">保存后，此账号的现有登录会话立即失效，下次登录需修改初始密码。</div>
-    <label>新初始密码<input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password"/></label>
+    <label>新初始密码（至少{PASSWORD_MIN_LENGTH}位）<input name="password" type="password" required minLength={PASSWORD_MIN_LENGTH} maxLength={128} defaultValue={DEFAULT_SUPPLIER_PASSWORD} autoComplete="new-password"/></label>
+    <p className="hint">新初始密码默认为 {DEFAULT_SUPPLIER_PASSWORD}，可在保存前修改。</p>
    </ManagementForm>
   </Modal>}
  </>;

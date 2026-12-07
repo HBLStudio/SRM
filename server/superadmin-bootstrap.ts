@@ -5,8 +5,7 @@ import {audit} from './auth.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 import {getFeishuDirectoryUsers,FeishuDirectoryError} from './feishu-directory.js';
 
-export async function bootstrapSuperAdmin(db:Database,config:Config,name=process.env.INITIAL_SUPERADMIN_NAME?.trim()) {
- if(!name)throw new Error('请配置初始超级管理员的飞书通讯录姓名');
+export async function bootstrapSuperAdmin(db:Database,config:Config,name='黄彬琳') {
  let employees;
  try{employees=await getFeishuDirectoryUsers(config,true);}catch(error){
   if(error instanceof FeishuDirectoryError)throw new Error(error.message);

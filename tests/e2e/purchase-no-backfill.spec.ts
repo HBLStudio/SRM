@@ -19,7 +19,7 @@ test('采购订单删除批次批量改号入口并支持上传 Excel 按匹配�
   {
    id:'ord-1',sourceId:'c-1',displayNo:committedNumber||'HT202612030001',purchaseNo:committedNumber||null,
    purchaseDate:null,sourceBatchNo:'26120301',orderSource:'aibj',supplierId:'sup-1',supplierName:'展晨珠宝',
-   buyerName:'测试管理员',buyerAvatarUrl:null,category:'银',contractType:'供应商合同-银',orderType:'大货',
+   buyerName:'黄彬琳',buyerAvatarUrl:null,category:'银',contractType:'供应商合同-银',orderType:'大货',
    sku:'SKU-A',material:'S925',style:'戒指',unit:'件',quantity:'10',sourceQuantity:'10',effectiveQuantity:'10',
    shippedQuantity:'0',remainingQuantity:'10',dueDate:'2026-12-20',status:'review',productionState:'normal',
    sourceConflict:false,warnings:[],notices:[],needsAttention:true,follower:'跟单甲',followerAvatarUrl:null,
@@ -29,7 +29,7 @@ test('采购订单删除批次批量改号入口并支持上传 Excel 按匹配�
   },
  ];
 
- await page.route('**/api/auth/me',route=>route.fulfill({json:{id:'u-1',name:'测试管理员',role:'superadmin',supplierId:null,avatarUrl:null,mustChangePassword:false}}));
+ await page.route('**/api/auth/me',route=>route.fulfill({json:{id:'u-1',name:'黄彬琳',role:'superadmin',supplierId:null,avatarUrl:null,mustChangePassword:false}}));
  await page.route('**/api/auth/options',route=>route.fulfill({json:{feishuConfigured:true,environment:'development',serverDate:'2026-12-03'}}));
  await page.route('**/api/orders/summary',route=>route.fulfill({json:{metrics:{total:1,review:1,pendingShip:0,replies:0,overdue:0,complete:0},attention:[],attentionTotal:1,supplierNames:['展晨珠宝']}}));
  await page.route('**/api/orders?**',route=>route.fulfill({json:{items:orders(),total:1,totalGroups:1,page:1,pageSize:20}}));

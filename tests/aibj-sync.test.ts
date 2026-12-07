@@ -264,3 +264,51 @@ test('未映射历史供应商 UNMAPPED:<名称> 兜底：保持待核对、禁�
   assert.equal(afterResolve.supplierName,'测试供应商');
  }finally{await f.close();}
 });
+
+test('来源合同更换供应商编号后，超级管理员可按最新来源重新关联，且不会绕过其他来源差异',async()=>{
+ const f=await fixture();
+ try{
+  await seedUsers(f.db);
+  const admin=await login(f.app,'admin'),buyer2=await login(f.app,'buyer2');
+  const first=event('supplier-change-1',1,'80');
+  assert.equal((await f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,first),payload:first})).statusCode,200);
+  const id=(await f.db.query("SELECT id FROM orders WHERE source_id='contract-1'")).rows[0].id;
+
+  const changed=event('supplier-change-2',2,'80');
+  changed.合同快照.供应商永久编号='source-supplier2';
+  changed.合同快照.供应商名称='其他供应商';
+  changed.合同快照.采购员飞书统一身份='union-buyer2';
+  changed.合同快照.采购员姓名='采购乙';
+  changed.内容摘要=digest(changed.合同快照);
+  assert.equal((await f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,changed),payload:changed})).statusCode,200);
+
+  const before=(await f.db.query('SELECT supplier_id,source_supplier_id,source_buyer_union_id,source_conflict FROM orders WHERE id=$1',[id])).rows[0];
+  assert.equal(before.supplier_id,'supplier');
+  assert.equal(before.source_supplier_id,'source-supplier');
+  assert.equal(before.source_buyer_union_id,'union-buyer');
+  assert.equal(before.source_conflict,true);
+
+  const relinked=await f.app.inject({method:'POST',url:`/api/orders/${id}/resolve-supplier`,headers:headers(admin),payload:{}});
+  assert.equal(relinked.statusCode,200,relinked.body);
+  assert.equal(relinked.json().sourceSupplierId,'source-supplier2');
+
+  const after=(await f.db.query('SELECT supplier_id,source_supplier_id,source_buyer_union_id FROM orders WHERE id=$1',[id])).rows[0];
+  assert.equal(after.supplier_id,'supplier2');
+  assert.equal(after.source_supplier_id,'source-supplier2');
+  assert.equal(after.source_buyer_union_id,'union-buyer2');
+  const detail=(await f.app.inject({url:`/api/orders/${id}`,headers:headers(buyer2)})).json();
+  assert.equal(detail.supplierName,'其他供应商');
+  assert.equal(detail.buyerName,'采购乙');
+
+  const quantityChange=event('supplier-change-3',3,'90');
+  quantityChange.合同快照.供应商永久编号='source-supplier2';
+  quantityChange.合同快照.供应商名称='其他供应商';
+  quantityChange.合同快照.采购员飞书统一身份='union-buyer2';
+  quantityChange.合同快照.采购员姓名='采购乙';
+  quantityChange.内容摘要=digest(quantityChange.合同快照);
+  assert.equal((await f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,quantityChange),payload:quantityChange})).statusCode,200);
+  const blocked=await f.app.inject({method:'POST',url:`/api/orders/${id}/resolve-supplier`,headers:headers(admin),payload:{}});
+  assert.equal(blocked.statusCode,409);
+  assert.match(blocked.json().message,/来源差异/);
+ }finally{await f.close();}
+});

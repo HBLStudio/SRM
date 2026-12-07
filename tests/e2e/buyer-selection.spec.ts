@@ -84,7 +84,7 @@ test('原负责人无效时分配账号可选择已添加采购员，保存时�
  await select.click();await expect(dialog.getByRole('option')).toHaveCount(2);
  await expect(dialog.getByRole('option',{name:'林采购',exact:true})).toHaveCount(0);
  await dialog.getByRole('option',{name:buyer.name,exact:true}).click();
- await dialog.getByLabel('初始密码（至少10位）').fill('Initial-pass-123');
+ await dialog.getByLabel('初始密码（至少6位）').fill('Initial-pass-123');
  await page.screenshot({path:'.local/screenshots/buyer-reassignment.png',fullPage:true});
  await dialog.getByRole('button',{name:'保存更改',exact:true}).click();await expect(dialog).toHaveCount(0);
  expect(saved.buyerId).toBe(buyer.id);expect(saved.supplierId).toBe(supplier.id);

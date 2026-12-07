@@ -122,10 +122,8 @@ test('公司人员登录走飞书，供应商登录走公司分配账号',async(
 
 test('超级管理员从实际飞书通讯录查看人员与角色',async({page})=>{
  const config=loadConfig(),db=new Database(config.databaseUrl),token=randomBytes(32).toString('hex');
- let administratorName:string;
  try{
-  const user=(await db.query("SELECT id,display_name FROM app_users WHERE role='superadmin' AND active")).rows[0];if(!user)throw new Error('超级管理员尚未初始化');
-  administratorName=user.display_name;
+  const user=(await db.query("SELECT id FROM app_users WHERE role='superadmin' AND active")).rows[0];if(!user)throw new Error('超级管理员尚未初始化');
   await db.query("INSERT INTO sessions(token_hash,user_id,auth_method,expires_at) VALUES($1,$2,'feishu',now()+($3 * interval '1 hour'))",[sha(token),user.id,config.sessionHours]);
  }finally{await db.close();}
  await page.context().addCookies([{name:'session',value:token,url:process.env.E2E_BASE_URL??'http://127.0.0.1:4327',httpOnly:true,sameSite:'Lax'}]);
@@ -134,11 +132,11 @@ test('超级管理员从实际飞书通讯录查看人员与角色',async({page}
  await expect(page.getByRole('region',{name:'采购员名单'}).getByRole('heading',{name:'林采购',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'配置系统管理员',exact:true}).click();
  const directory=page.getByRole('dialog',{name:'配置系统管理员',exact:true});
- await expect(directory.getByRole('radio',{name:`选择${administratorName}`,exact:true})).toBeVisible({timeout:30000});
- await expect(directory.getByRole('radio',{name:`选择${administratorName}`,exact:true})).toBeDisabled();
+ await expect(directory.getByRole('radio',{name:'选择黄彬琳',exact:true})).toBeVisible({timeout:30000});
+ await expect(directory.getByRole('radio',{name:'选择黄彬琳',exact:true})).toBeDisabled();
  await expect(directory.getByText('超级管理员',{exact:true})).toBeVisible();
  await directory.getByRole('button',{name:'关闭弹窗'}).click();
- const avatar=page.getByRole('img',{name:`${administratorName}的头像`,exact:true}).first();
+ const avatar=page.getByRole('img',{name:'黄彬琳的头像',exact:true}).first();
  await expect(avatar).toBeVisible();await expect.poll(()=>avatar.evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
  await page.goto('/suppliers');
  await page.locator('.supplier-table tbody tr').first().getByRole('cell').first().click({button:'right'});

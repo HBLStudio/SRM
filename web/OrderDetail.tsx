@@ -94,7 +94,7 @@ export function OrderDetail(){
  useEffect(()=>{
   if(!loadedOrderId||loadedOrderId!==id)return;
   const targetId=hash.slice(1);
-  if(targetId==='supplier-replies'?!replyId:!['order-changes','order-shipments','order-source'].includes(targetId))return;
+  if(targetId==='supplier-replies'?!replyId:!['order-changes','order-shipments','order-source','order-source-adoption','order-details'].includes(targetId))return;
   const target=document.getElementById(targetId);
   target?.focus({preventScroll:true});target?.scrollIntoView({block:'start'});
  },[hash,id,loadedOrderId,replyId]);
@@ -138,7 +138,7 @@ export function OrderDetail(){
   numberAction.current=true;
   setBusy(true);setError('');setReqId('');setNotice('');
   try{
-   await api(`/orders/${id}/publish`,'POST',{purchaseNo:trimmed});
+   await api(`/orders/${id}/publish`,'POST',{purchaseNo:trimmed,expectedSourceSequence:o?.sourceSequence});
    setNotice('订单已确认并下发给供应商');
    invalidateResource('/orders');r.reload();
   }catch(e){setError((e as Error).message);setReqId(e instanceof ApiError?e.requestId:'');}
@@ -250,7 +250,7 @@ export function OrderDetail(){
   {o.sourceConflict&&<div className="alert warning"><ArrowsLeftRight size={24}/><span>来源有待核对的版本，当前执行安排已保留。<small>来源第{o.sourceSequence}版数量 {qty(o.sourceQuantity)} {o.sourceUnit||'单位待核对'}；当前应交 {qty(o.effectiveQuantity)} {unit}。</small></span></div>}
   {!supplier&&!isManual&&<section className="panel order-detail-section" id="order-source" aria-label="来源资料"><div className="section-head"><h2>来源资料</h2>{Boolean(o.sourceSequence)&&<Badge>第 {o.sourceSequence} 版</Badge>}</div><dl className="inset order-execution-summary"><div><dt>采购批次号</dt><dd>{o.sourceBatchNo||'待核对'}</dd></div><div><dt>来源下单数量</dt><dd>{qty(o.sourceQuantity)} {o.sourceUnit||''}</dd></div><div><dt>来源状态</dt><dd>{o.sourceState||'待核对'}</dd></div></dl></section>}
   {o.sourceConflict&&o.sourceDifferences&&<section className="panel"><div className="section-head"><h2>来源第{o.sourceSequence}版与当前协作差异</h2><Badge>{o.sourceState}</Badge></div><div className="inset source-differences">{o.sourceDifferences.length?o.sourceDifferences.map(d=><div key={d.label}><strong>{d.label}</strong><span>当前协作：{d.current}</span><span>最新来源：{d.source}</span></div>):<p className="hint">其他来源资料仍保留供核对，不会自动采用。</p>}</div></section>}
-  {!supplier&&sourceReview&&<section className="panel" aria-label="核对来源订单类型与图片">
+  {!supplier&&sourceReview&&<section className="panel order-detail-section" id="order-source-adoption" tabIndex={-1} aria-label="核对来源订单类型与图片">
    <div className="section-head"><h2>核对第 {sourceReview.sequence} 版订单类型与图片</h2><Badge tone="amber">待采纳</Badge></div>
    <div className="inset source-differences">
     <div><strong>订单类型</strong><span>当前：{o.orderType||'未填写'}</span><span>来源：{sourceReview.orderType||sourceReview.orderTypeState}</span></div>
@@ -269,7 +269,7 @@ export function OrderDetail(){
    </div>
    <div className="panel-actions"><button className="button primary" disabled={busy||!sourceReview.canAdopt} onClick={()=>adoptSourceDetails(sourceReview.sequence)}><CheckCircle/>确认采纳订单类型与图片</button>
     {!sourceReview.canAdopt&&sourceReview.canAdoptTypeOnly&&<button className="button" disabled={busy} onClick={()=>adoptSourceDetails(sourceReview.sequence,'type-only')}><CheckCircle/>仅采纳订单类型</button>}
-    {!sourceReview.canAdopt&&<span className="hint">供应商、采购负责人及图片均通过核对后才可一并采纳。</span>}</div>
+    {!sourceReview.canAdopt&&<span className="hint">{o.sourceAdoption?.all.join('。')||'当前账号没有采纳权限'}</span>}</div>
   </section>}
   <div className="detail-grid">
    <div className="detail-main">
@@ -280,10 +280,11 @@ export function OrderDetail(){
        {canManage&&!isManual&&(hasSeqGap||o.sourceConflict||hasAttachmentBlock)&&<button className="button" disabled={busy} onClick={reconcileSource}>向 AIBJ 补查来源</button>}
        {canManage&&!isManual&&hasPendingAttachments&&<button className="button" disabled={busy} onClick={syncAttachments}>拉取并校验附件</button>}
        {(user.role==='admin'||user.role==='superadmin')&&o.status==='review'&&!isManual&&<button className="button" disabled={busy} onClick={resolve}>重新核对档案关联</button>}
-       {canManage&&o.status==='review'&&<button className="button primary" onClick={publish} disabled={busy}>核对并发布<PaperPlaneTilt/></button>}
+       {canManage&&o.status==='review'&&<button className="button primary" onClick={publish} disabled={busy||!!o.publishBlockers?.length}>核对并发布<PaperPlaneTilt/></button>}
       </div>
      </div>
      {canManage&&o.status==='review'&&<div className="purchase-no-bar">
+      {!!o.publishBlockers?.length&&<p className="field-err">暂不能下发。{o.publishBlockers.join('。')}</p>}
       <div className="purchase-no-row">
        <label className="purchase-no-field">
         <span>{o.sourceBatchNo?'采购单号（本批可共用，跨批次唯一）':'采购单号（唯一校验，确认后下发给供应商）'}</span>

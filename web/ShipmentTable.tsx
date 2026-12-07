@@ -22,7 +22,7 @@ const SHIPMENT_TABLE_COLUMNS:(ListColumnDefinition&{width?:number})[]=[
  {id:'note',label:'补充说明',width:220},
 ];
 
-type ShipmentWorkbenchProps=Pick<ComponentProps<typeof RecordWorkbench<ShipmentRecord>>,'rows'|'overview'|'filters'|'search'|'primary'|'bulk'|'empty'|'footer'|'offset'|'queryKey'>;
+type ShipmentWorkbenchProps=Pick<ComponentProps<typeof RecordWorkbench<ShipmentRecord>>,'rows'|'overview'|'filters'|'search'|'menuItems'|'empty'|'footer'|'offset'|'queryKey'>;
 export function ShipmentTable(props:ShipmentWorkbenchProps){
  const [preview,setPreview]=useState<{url:string;title:string}|null>(null);
 
@@ -45,7 +45,7 @@ export function ShipmentTable(props:ShipmentWorkbenchProps){
  }
 
  return <>
-  <RecordWorkbench {...props} name="shipments" caption="出货单明细表格" tableClass="shipment-table" rowKey={row=>row.id} rowLabel={row=>row.shipmentNo||`批次${row.batchNo}`}
+  <RecordWorkbench {...props} fitViewport name="shipments" caption="出货单明细表格" tableClass="shipment-table" rowKey={row=>row.id} rowLabel={row=>row.shipmentNo||`批次${row.batchNo}`}
    fixed={{id:'shipmentNo',label:'出货单号',width:172,render:row=><><span className="mono">{row.shipmentNo||`批次-${row.batchNo}`}</span><small className="table-sub"><Badge tone="accent">第{row.batchNo}批</Badge></small></>}}
    fields={SHIPMENT_TABLE_COLUMNS.map(field=>({...field,render:(row:ShipmentRecord)=>renderCell(field.id,row)}))} rowMenu={row=>[workbenchOrderLink(`/orders/${row.orderId}`)]}/>
   {preview&&<Modal title={preview.title} onClose={()=>setPreview(null)}>

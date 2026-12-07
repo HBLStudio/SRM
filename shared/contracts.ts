@@ -1,5 +1,8 @@
 import {z} from 'zod';
 
+export const PASSWORD_MIN_LENGTH=6;
+export const DEFAULT_SUPPLIER_PASSWORD='123456';
+
 export const validQuantityString=(value:string)=>/^(0|[1-9]\d{0,11})(\.\d{1,4})?$/.test(value);
 
 export function isValidDateString(value:string):boolean{
@@ -59,7 +62,7 @@ export const loginPayloadSchema=z.object({
 }).strict();
 
 export const passwordChangePayloadSchema=z.object({
- newPassword:z.string().min(10).max(128)
+ newPassword:z.string().min(PASSWORD_MIN_LENGTH).max(128)
 }).strict();
 
 export const internalAccountPayloadSchema=z.object({
@@ -72,11 +75,11 @@ export const supplierAccountPayloadSchema=z.object({
  name:z.string().trim().min(1).max(100),
  supplierId:z.string().min(1),
  buyerId:z.string().min(1),
- password:z.string().min(10).max(128)
+ password:z.string().min(PASSWORD_MIN_LENGTH).max(128).default(DEFAULT_SUPPLIER_PASSWORD)
 }).strict();
 
 export const userActivePayloadSchema=z.object({active:z.boolean()}).strict();
-export const resetPasswordPayloadSchema=z.object({password:z.string().min(10).max(128)}).strict();
+export const resetPasswordPayloadSchema=z.object({password:z.string().min(PASSWORD_MIN_LENGTH).max(128).default(DEFAULT_SUPPLIER_PASSWORD)}).strict();
 
 export const createSupplierPayloadSchema=z.object({
  sourceId:z.string().trim().min(1).max(200),
@@ -144,7 +147,9 @@ export const updateOrderPayloadSchema=z.object({
 }).strict();
 
 export const publishOrderPayloadSchema=z.object({
- purchaseNo:z.string().trim().min(1,'请填写采购单号').max(100).optional()
+ purchaseNo:z.string().trim().min(1,'请填写采购单号').max(100).optional(),
+ expectedPurchaseNo:z.string().min(1).max(100).optional(),
+ expectedSourceSequence:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()
 }).strict();
 
 export const uploadOrderImagePayloadSchema=z.object({

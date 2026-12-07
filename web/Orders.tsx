@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
-import {ArrowRight,ArrowClockwise,Plus,DownloadSimple,UploadSimple} from '@phosphor-icons/react';
+import {ArrowRight,ArrowClockwise,Checks,PaperPlaneTilt,Plus,DownloadSimple,UploadSimple} from '@phosphor-icons/react';
 import {type Order,type ShipmentRecord} from './api';
-import {useResource,invalidateResource,PageHead,ErrorBox,Loading,Empty} from './common';
+import {useResource,invalidateResource,ErrorBox,Loading,Empty} from './common';
 import {useAuth} from './App';
 import {listPath,Pagination,useListQuery,usePagedResource} from './pagination';
 import {ORDER_EXPORT_FIELDS,SUPPLIER_ORDER_EXPORT_FIELDS,SHIPMENT_EXPORT_FIELDS} from '../shared/order-fields';
@@ -22,7 +22,7 @@ import {OrderFieldConfiguration} from './OrderFieldConfiguration';
 import {useWorkbenchColumnNavigation} from './useWorkbenchColumnNavigation';
 import {
  OrderDisplayControls,OrderFilterSort,OrderHeaderMenu,OrderSearchScopePicker,
- type OrderHorizontalScrollbarPosition,type OrderListControls,type OrderScrollMode,
+ type OrderListControls,
 } from './OrderWorkbenchControls';
 import {OrderFilterPresets} from './OrderFilterPresets';
 import {clampOrderColumnWidth,clampOrderRowHeight} from './order-grid-sizing';
@@ -30,6 +30,8 @@ import {ListWorkbench,WorkbenchSearch} from './ListWorkbench';
 import {RecordWorkbenchConditions,recordFilter,recordTimeSort} from './RecordWorkbenchConditions';
 import type {OrderColumnFilter} from '../shared/order-workbench';
 import {WorkbenchMenu,type WorkbenchMenuItem} from './WorkbenchMenu';
+import {useWorkbenchDisplay} from './useWorkbenchDisplay';
+import {OrderBatchActions,type OrderBatchKind,type WorkflowOrder} from './OrderBatchActions';
 
 const orderPageSizes=[10,50,100,500] as const;
 
@@ -61,17 +63,12 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
  const [columnWidths,setColumnWidths]=useState<Record<string,number>>(()=>{
   try{const saved=JSON.parse(localStorage.getItem(columnWidthKey)??'{}');if(!saved||typeof saved!=='object'||Array.isArray(saved))return {};return Object.fromEntries(Object.entries(saved).filter((entry):entry is [string,number]=>(['number','sourceBatchNo'].includes(entry[0])||ORDER_TABLE_COLUMNS.some(column=>column.id===entry[0]))&&typeof entry[1]==='number'&&Number.isFinite(entry[1])).map(([id,width])=>[id,clampOrderColumnWidth(width)]));}catch{return {};}
  });
- const displaySettingsKey=`srm-order-display-settings:${user.role}:${user.id}`;
- const [scrollMode,setScrollMode]=useState<OrderScrollMode>(()=>{
-  try{const saved=JSON.parse(localStorage.getItem(displaySettingsKey)??'{}');return saved?.scrollMode==='list'?'list':'page';}catch{return 'page';}
- });
- const [horizontalScrollbarPosition,setHorizontalScrollbarPosition]=useState<OrderHorizontalScrollbarPosition>(()=>{
-  try{const saved=JSON.parse(localStorage.getItem(displaySettingsKey)??'{}');return saved?.horizontalScrollbarPosition==='bottom'?'bottom':'top';}catch{return 'top';}
- });
+ const {display:{scrollMode,horizontalScrollbarPosition},update:updateDisplay}=useWorkbenchDisplay();
  const [createOpen,setCreateOpen]=useState(false);
  const [backfillOpen,setBackfillOpen]=useState(false);
  const [exportOpen,setExportOpen]=useState(false);
  const [selectedIds,setSelectedIds]=useState<string[]>([]);
+ const [batchAction,setBatchAction]=useState<{kind:OrderBatchKind;orders:WorkflowOrder[]}|null>(null);
  const [expandedBatches,setExpandedBatches]=useState<ReadonlySet<string>>(()=>new Set());
  const [importCount,setImportCount]=useState<number|null>(null);
  const [backfillCount,setBackfillCount]=useState<number|null>(null);
@@ -104,13 +101,13 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
  };
  const groupByBatch=!supplier&&!replies;
  const orderPath=listPath('/orders',page,search,{...queryExtra,groupByBatch:groupByBatch?'1':''},pageSize);
- const r=usePagedResource<Order>(orderPath,page,list.setPage,pageSize);
+ const r=usePagedResource<WorkflowOrder>(orderPath,page,list.setPage,pageSize);
  const summary=useResource<OrderSummary>('/orders/summary');
  const availableFilters=supplier
   ?['全部','待发货','已逾期','已发齐','需关注']
   :['全部','待核对','待发货','已逾期','已发齐'];
  const scopeOptions=useMemo(()=>orderSearchScopeOptions(supplier),[supplier]);
- const [settledList,setSettledList]=useState<{scope:string;items:Order[];total:number;page:number;pageSize:number;pageCount:number}|null>(null);
+ const [settledList,setSettledList]=useState<{scope:string;items:WorkflowOrder[];total:number;page:number;pageSize:number;pageCount:number}|null>(null);
  useEffect(()=>{
   if(r.data)setSettledList({scope:userScope,items:r.items,total:r.total,page:r.page,pageSize:r.pageSize,pageCount:r.pageCount});
  },[r.data,r.items,r.total,r.page,r.pageSize,r.pageCount,userScope]);
@@ -173,7 +170,6 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
  });
  useEffect(()=>{setSelectedIds([]);},[search,searchScope,filter,supplierFilter,categoryFilter,orderTypeFilter,contractTypeFilter,rawFilters,filterLogic,sort,selectionPage,pageSize]);
  useEffect(()=>{try{localStorage.setItem(rowHeightKey,JSON.stringify(rowHeights));}catch{}},[rowHeightKey,rowHeights]);
- useEffect(()=>{try{localStorage.setItem(displaySettingsKey,JSON.stringify({scrollMode,horizontalScrollbarPosition}));}catch{}},[displaySettingsKey,scrollMode,horizontalScrollbarPosition]);
  useEffect(()=>{try{localStorage.setItem(columnWidthKey,JSON.stringify(columnWidths));}catch{}},[columnWidthKey,columnWidths]);
  const emptyContent=hasConditions?<><span>{replies?'没有符合条件的待回复事项':'没有符合条件的订单'}</span><span className="empty-action"><button className="button" onClick={()=>applyConditions({})}>清空筛选条件</button></span></>:replies?<><span>暂无待回复事项</span><span className="empty-action"><Link className="button" to="/orders">查看我的订单<ArrowRight size={16}/></Link></span></>:supplier?'暂无订单。收到采购发布的订单后，会显示在这里。':'暂无采购订单。可打开「菜单」新建采购订单，或等待 AIBJ 推送。';
  const statusCounts:Record<string,number|undefined>={
@@ -203,6 +199,14 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
  const retainedLabels=readFailures.filter(({resource})=>resource.data).map(({label})=>label);
  const retryableFailures=readFailures.filter(({resource})=>resource.errorStatus!==403);
  const menuItems:WorkbenchMenuItem[]=replies?[]:[{label:`导出 Excel${selectedIds.length?`（${selectedIds.length}）`:''}`,icon:<DownloadSimple/>,run:openExport}];
+ if(canEditOrders&&selectedIds.length&&r.data&&!r.loading&&!r.error){
+  const selected=new Set(selectedIds);
+  const orders=visible.filter(order=>selected.has(order.id));
+  if(orders.length)menuItems.unshift(
+   {label:`批量采纳来源资料（${orders.length}）`,icon:<Checks/>,run:()=>setBatchAction({kind:'adopt',orders})},
+   {label:`批量下发给供应商（${orders.length}）`,icon:<PaperPlaneTilt/>,run:()=>setBatchAction({kind:'publish',orders})},
+  );
+ }
  if(!supplier&&user.role!=='follower'&&!replies)menuItems.push(
   {label:'上传回填采购单号',icon:<UploadSimple/>,run:()=>{setBackfillCount(null);setBackfillOpen(true);}},
   {label:'新建采购订单',icon:<Plus/>,run:()=>{setImportCount(null);setCreateOpen(true);}},
@@ -219,7 +223,7 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
    filters={<OrderFilterSort controls={listControls}/>}
    search={<WorkbenchSearch scope={<OrderSearchScopePicker value={searchScope} options={scopeOptions} onChange={nextScope=>update({searchScope:nextScope==='all'?'':nextScope})}/>} input={{'aria-label':'搜索订单',...list.inputProps,placeholder:supplier?'搜索采购单号、SKU、材质款式；多关键词用空格分隔':'搜索采购单号、SKU、供应商、跟单员；多关键词用空格分隔'}} clear={list.search?list.clearSearch:undefined}/>}
    settings={<>
-      <OrderDisplayControls scrollMode={scrollMode} onScrollModeChange={setScrollMode} horizontalScrollbarPosition={horizontalScrollbarPosition} onHorizontalScrollbarPositionChange={setHorizontalScrollbarPosition} hasCustomRowHeights={Object.keys(rowHeights).length>0} onResetRowHeights={()=>setRowHeights({})}/>
+      <OrderDisplayControls scrollMode={scrollMode} onScrollModeChange={scrollMode=>updateDisplay({scrollMode})} horizontalScrollbarPosition={horizontalScrollbarPosition} onHorizontalScrollbarPositionChange={horizontalScrollbarPosition=>updateDisplay({horizontalScrollbarPosition})} hasCustomRowHeights={Object.keys(rowHeights).length>0} onResetRowHeights={()=>setRowHeights({})}/>
       {!replies&&<OrderFieldConfiguration fields={ORDER_TABLE_COLUMNS} fieldAccess={id=>orderColumnAccess(id,canEditOrders)} order={columnPreferences.order} visible={columnPreferences.visible} onOrderChange={columnPreferences.setOrder} onVisibleChange={columnPreferences.setVisible} onReset={()=>{columnPreferences.reset();setColumnWidths({});}} onLocate={locateColumn}/>}
    </>}
    conditions={<OrderFilterPresets key={`${userScope}:${replies}`} scope={`${userScope}:${replies?'replies':'orders'}`} conditions={conditions} rawValues={{q:search,searchScope:searchScope==='all'?'':searchScope,status:filter==='全部'?'':filter,supplier:supplierFilter,category:categoryFilter,orderType:orderTypeFilter,contractType:contractTypeFilter,filters:serializedFilters,filterLogic:advancedFilters.length>1&&filterLogic==='or'?'or':''}} onRemove={removeCondition} onApply={applyConditions}/>}
@@ -236,6 +240,7 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
   </ListWorkbench>
   {createOpen&&<OrderCreateModal onClose={()=>setCreateOpen(false)} onCreated={count=>{setCreateOpen(false);setImportCount(count??null);if(count)applyConditions({status:'待核对',sort:''});reload();}}/>}
   {backfillOpen&&<PurchaseNoBackfillModal onClose={()=>setBackfillOpen(false)} onCompleted={count=>{setBackfillOpen(false);setBackfillCount(count);reload();}}/>}
+  {batchAction&&<OrderBatchActions {...batchAction} onClose={()=>setBatchAction(null)} onCompleted={ids=>{removeSelection(ids);reload();}}/>}
   {exportOpen&&<ExportModal title="导出采购订单" description={selectedIds.length?`本次导出已选择的 ${selectedIds.length} 笔订单，可选导出字段。`:'本次导出当前筛选条件下的订单，可选导出字段。'} fields={supplier?SUPPLIER_ORDER_EXPORT_FIELDS:ORDER_EXPORT_FIELDS} exportPath="/orders/export" userScope={userScope} queryParams={exportQuery} onClose={closeExport}/ >}
  </>;
 }
@@ -262,15 +267,16 @@ export function ShipmentsPage(){
  const rows=r.items;
  const status=r.data?<span className="page-status">{r.error?'读取失败 · 保留上次结果 · ':''}共 {r.total} 批 · 当前载入 {rows.length} 批</span>:undefined;
  const reload=()=>{invalidateResource('/shipments','/orders');r.reload();};
+ const menuItems:WorkbenchMenuItem[]=[
+  {label:'导出 Excel',icon:<DownloadSimple/>,run:()=>setExportOpen(true)},
+  ...(supplier?[{label:'新建出货单',icon:<Plus/>,run:()=>setCreateOpen(true)}]:[]),
+  {label:'刷新',icon:<ArrowClockwise/>,run:reload},
+ ];
  return <>
-  <PageHead
-   title="发货记录"
-   status={status}
-   action={<button className="button" onClick={reload}><ArrowClockwise/>刷新</button>}
-  />
+  <h1 className="visually-hidden">发货记录</h1>
   {r.error&&r.data&&<div className="list-error"><ErrorBox message={`${r.error}；下方保留了上次成功读取的发货记录。`} requestId={r.errorRequestId} retry={r.reload}/></div>}
   <ShipmentTable rows={rows} offset={(r.page-1)*r.pageSize} queryKey={path}
-   overview={<span className="filter-hint">仅显示已正式确认的发货批次</span>}
+   overview={<div className="shipment-workbench-overview"><strong>正式发货批次</strong>{status}</div>}
    filters={<RecordWorkbenchConditions search={search} onSearch={q=>update({q})}
     filter={{fields:[{field:'shippedDate',label:'发货日期',type:'date',operators:['between','onOrAfter','onOrBefore']},...(!supplier?[{field:'supplier',label:'供应商',type:'select' as const,operators:['equals' as const],staticOptions:supplierNames,singleValue:true}]:[])],
      rows:[dateFilter,supplier?null:recordFilter('supplier',supplierFilter)],onClear:()=>update({q:'',supplier:'',shippedFrom:'',shippedTo:''}),onChange:rows=>{
@@ -281,10 +287,9 @@ export function ShipmentsPage(){
      }}}
     sort={{fields:[recordTimeSort('shippedDate','发货日期','shipped_asc','shipped_desc'),{field:'confirmed',label:'确认时间',type:'date',descending:'confirmed_desc',descLabel:'从晚到早',defaultDirection:'descending'}],value:params.get('sort')??'',onChange:value=>update({sort:value}),hint:'默认按发货日期从新到旧。排序应用于全部符合条件的发货批次。'}}/>}
    search={<WorkbenchSearch input={{'aria-label':'搜索发货批次',...list.inputProps,placeholder:'搜索出货单号、采购单号、SKU、供应商'}} clear={list.search?list.clearSearch:undefined}/>}
-   bulk={<button className="button" onClick={()=>setExportOpen(true)}><DownloadSimple/>导出</button>}
-   primary={supplier&&<button className="button primary" onClick={()=>setCreateOpen(true)}><Plus/>新建出货单</button>}
+   menuItems={menuItems}
    empty={r.loading&&!r.data?<Loading/>:r.error&&!r.data?<ErrorBox message={r.error} requestId={r.errorRequestId} retry={r.reload}/>:<Empty>{hasConditions?<><span>没有符合条件的发货批次</span><span className="empty-action"><button className="button" onClick={()=>setParams({})}>清空筛选条件</button></span></>:'暂无已正式确认的出货单记录。'}</Empty>}
-   footer={r.data&&<><Pagination total={r.total} page={r.page} pageSize={r.pageSize} pageCount={r.pageCount} count={rows.length} label="发货记录分页" onPage={list.setPage} loading={r.loading} unit="批"/><p className="panel-note">正式记录保存实际发货事实。更正、作废及删除规则尚待确认。</p></>}
+   footer={r.data&&<Pagination total={r.total} page={r.page} pageSize={r.pageSize} pageCount={r.pageCount} count={rows.length} label="发货记录分页" onPage={list.setPage} loading={r.loading} unit="批"/>}
   />
   {createOpen&&<ShipmentCreateModal onClose={()=>setCreateOpen(false)} onCreated={()=>{setCreateOpen(false);reload();}}/>}
   {exportOpen&&<ExportModal title="导出出货单" fields={SHIPMENT_EXPORT_FIELDS} exportPath="/shipments/export" userScope={`${user.role}:${user.id}:${user.supplierId??''}`} queryParams={{q:search,...queryExtra}} onClose={()=>setExportOpen(false)}/>}

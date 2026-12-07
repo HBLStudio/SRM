@@ -25,7 +25,7 @@ async function snapshot(client) {
   const hasMigrations = (await client.query("SELECT to_regclass('public.schema_migrations') AS name")).rows[0].name;
   const migrations = hasMigrations ? (await client.query('SELECT version FROM schema_migrations ORDER BY version')).rows.map(row => row.version) : [];
   const admins = (await client.query("SELECT display_name,active FROM app_users WHERE role='superadmin' ORDER BY display_name")).rows;
-  if (!config.INITIAL_SUPERADMIN_NAME?.trim() || admins.length !== 1 || admins[0].display_name !== config.INITIAL_SUPERADMIN_NAME.trim() || !admins[0].active) throw new Error('正式库须有且仅有指定的有效超级管理员');
+  if (admins.length !== 1 || admins[0].display_name !== '黄彬琳' || !admins[0].active) throw new Error('正式库须有且仅有指定的有效超级管理员');
   const tables = (await client.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map(row => row.tablename);
   const counts = {};
   for (const table of tables) counts[table] = (await client.query(`SELECT count(*)::text AS n FROM public.${quote(table)}`)).rows[0].n;

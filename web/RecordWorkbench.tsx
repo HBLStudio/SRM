@@ -4,7 +4,8 @@ import {ListWorkbench} from './ListWorkbench';
 import {WorkbenchRowMenuButton,useWorkbenchMenu,workbenchRowMenu,type WorkbenchMenuItem} from './WorkbenchMenu';
 import {OrderFieldConfiguration} from './OrderFieldConfiguration';
 import {useWorkbenchColumnNavigation} from './useWorkbenchColumnNavigation';
-import {FieldTypeBadge,OrderDisplayControls,type OrderScrollMode,type OrderHorizontalScrollbarPosition} from './OrderWorkbenchControls';
+import {FieldTypeBadge,OrderDisplayControls} from './OrderWorkbenchControls';
+import {useWorkbenchDisplay} from './useWorkbenchDisplay';
 import {OrderGridResizeHandle} from './OrderGridResizeHandle';
 import {OrderTableScroller,useOrderPageTableHeader} from './OrderTableScroller';
 import {useListColumnPreferences,type ListColumnDefinition} from './list-column-preferences';
@@ -15,15 +16,15 @@ export type RecordColumn<Row> = ListColumnDefinition & {
 };
 type Point={row:string;column:string};
 type Selection={anchor:Point;focus:Point;wholeColumn?:boolean};
-type Preferences={scrollMode:OrderScrollMode;horizontal:OrderHorizontalScrollbarPosition;widths:Record<string,number>;heights:Record<string,number>};
-const DEFAULTS:Preferences={scrollMode:'page',horizontal:'top',widths:{},heights:{}};
+type Preferences={widths:Record<string,number>;heights:Record<string,number>};
+const DEFAULTS:Preferences={widths:{},heights:{}};
 const interactive='a,button,input,select,textarea,[role="separator"]';
 const quote=(value:string)=>/[\t\r\n"]/.test(value)?`"${value.replaceAll('"','""')}"`:value;
 
 function loadPreferences(key:string):Preferences{
  try{
   const saved=JSON.parse(localStorage.getItem(key)??'null');
-  if(saved&&typeof saved==='object')return {...DEFAULTS,...saved};
+  if(saved&&typeof saved==='object')return {widths:saved.widths??{},heights:saved.heights??{}};
  }catch{}
  return DEFAULTS;
 }
@@ -36,15 +37,16 @@ function RecordMenuRow({label,sharedLabel,rowMenu,number,resize,children,...prop
  </tr>;
 }
 
-export function RecordWorkbench<Row>({name,label,caption,tabPanel,rows,rowKey,rowLabel,groupKey,groupLabel,fixed,fields,rowMenu,overview,filters,search,primary,bulk,conditions,empty,footer,offset=0,queryKey,tableClass='',rowClass}:{
+export function RecordWorkbench<Row>({name,label,caption,tabPanel,rows,rowKey,rowLabel,groupKey,groupLabel,fixed,fields,rowMenu,menuItems,fitViewport,overview,filters,search,primary,bulk,conditions,empty,footer,offset=0,queryKey,tableClass='',rowClass}:{
  name:string;label?:string;caption:string;tabPanel?:boolean;rows:Row[];rowKey:(row:Row)=>string;rowLabel:(row:Row)=>string;groupKey?:(row:Row)=>string;groupLabel?:(row:Row)=>string;fixed:RecordColumn<Row>;fields:RecordColumn<Row>[];
- rowMenu?:(row:Row,sharedCell:boolean)=>WorkbenchMenuItem[];overview?:ReactNode;filters?:ReactNode;search?:ReactNode;primary?:ReactNode;bulk?:ReactNode;conditions?:ReactNode;empty?:ReactNode;footer?:ReactNode;offset?:number;queryKey?:string;tableClass?:string;rowClass?:(row:Row)=>string;
+ rowMenu?:(row:Row,sharedCell:boolean)=>WorkbenchMenuItem[];menuItems?:WorkbenchMenuItem[];fitViewport?:boolean;overview?:ReactNode;filters?:ReactNode;search?:ReactNode;primary?:ReactNode;bulk?:ReactNode;conditions?:ReactNode;empty?:ReactNode;footer?:ReactNode;offset?:number;queryKey?:string;tableClass?:string;rowClass?:(row:Row)=>string;
 }){
  const {user}=useAuth();
  const userKey=`${user.role}:${user.id}`;
  const key=`srm-workbench:${name}:${userKey}`;
  const columns=useListColumnPreferences(name,userKey,fields);
  const [preferences,setPreferences]=useState(()=>loadPreferences(key));
+ const {display,update:updateDisplay}=useWorkbenchDisplay();
  const [preview,setPreview]=useState<{id:string;size:number;axis:'row'|'column'}|null>(null);
  const [selection,setSelection]=useState<Selection|null>(null);
  const anchor=useRef<Point|null>(null);
@@ -53,7 +55,7 @@ export function RecordWorkbench<Row>({name,label,caption,tabPanel,rows,rowKey,ro
  const head=useRef<HTMLTableSectionElement>(null);
  const table=useRef<HTMLTableElement>(null);
  const update=(values:Partial<Preferences>)=>setPreferences(current=>({...current,...values}));
- const pageScroll=preferences.scrollMode==='page';
+ const pageScroll=display.scrollMode==='page';
  useOrderPageTableHeader(head,pageScroll);
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(preferences));}catch{}},[key,preferences]);
  useEffect(()=>{
@@ -119,12 +121,12 @@ export function RecordWorkbench<Row>({name,label,caption,tabPanel,rows,rowKey,ro
    row+=step[0]!;column+=step[1]!;
   }
  }
- const settings=<><OrderDisplayControls scrollMode={preferences.scrollMode} onScrollModeChange={scrollMode=>update({scrollMode})} horizontalScrollbarPosition={preferences.horizontal} onHorizontalScrollbarPositionChange={horizontal=>update({horizontal})} hasCustomRowHeights={Object.keys(preferences.heights).length>0} onResetRowHeights={()=>update({heights:{}})}/>
+ const settings=<><OrderDisplayControls scrollMode={display.scrollMode} onScrollModeChange={scrollMode=>updateDisplay({scrollMode})} horizontalScrollbarPosition={display.horizontalScrollbarPosition} onHorizontalScrollbarPositionChange={horizontalScrollbarPosition=>updateDisplay({horizontalScrollbarPosition})} hasCustomRowHeights={Object.keys(preferences.heights).length>0} onResetRowHeights={()=>update({heights:{}})}/>
   <OrderFieldConfiguration fields={fields} fixedFields={[fixed]} order={columns.order} visible={columns.visible} onOrderChange={columns.setOrder} onVisibleChange={columns.setVisible} onReset={()=>{columns.reset();update({widths:{}});}} onLocate={locate}/></>;
  const tableWidth=44+visible.reduce((total,field)=>total+width(field),0);
 
- return <ListWorkbench scrollMode={preferences.scrollMode} label={label} tabPanel={tabPanel} overview={overview} filters={filters} search={search} settings={settings} conditions={conditions} actions={bulk} primary={primary}>
-  <OrderTableScroller scrollerRef={scroller} pageVerticalScroll={pageScroll} horizontalScrollbarPosition={preferences.horizontal}>
+ return <ListWorkbench scrollMode={display.scrollMode} fitViewport={fitViewport} menuItems={menuItems} label={label} tabPanel={tabPanel} overview={overview} filters={filters} search={search} settings={settings} conditions={conditions} actions={bulk} primary={primary}>
+  <OrderTableScroller scrollerRef={scroller} pageVerticalScroll={pageScroll} horizontalScrollbarPosition={display.horizontalScrollbarPosition}>
    <table ref={table} className={`order-table grid-table record-workbench-table ${tableClass}`} style={{minWidth:tableWidth}} onKeyDown={navigate} onCopy={event=>{
     const control=(event.target as HTMLElement).closest(interactive);
     if(!selection||firstRow<0||firstField<0||control&&!control.matches('.record-header-label'))return;

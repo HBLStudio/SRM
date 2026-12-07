@@ -40,12 +40,10 @@ try {
   run(`后端全量测试（${testFiles.length}个文件）`, process.execPath, ['node_modules/tsx/dist/cli.mjs', '--test', '--test-concurrency=1', ...testFiles]);
   run('发布脚本单元测试', process.execPath, ['--test', 'scripts/release-tools.test.mjs']);
   run('文档一致性检查', process.execPath, ['scripts/check-docs.mjs']);
-  const wordingChecker = process.env.BUSINESS_WORDING_CHECKER;
-  if (wordingChecker) {
-    if (!existsSync(wordingChecker)) throw new Error('找不到指定的业务术语检查工具');
-    const docFiles = ['README.md', ...readdirSync(path.join(root, 'docs')).filter(name => name.endsWith('.md')).sort().map(name => path.join('docs', name))];
-    run('业务文档术语检查', 'python', [wordingChecker, ...docFiles]);
-  }
+  const wordingChecker = path.join('C:', 'Users', '28400', '.codex', 'tools', 'check_business_artifact.py');
+  if (!existsSync(wordingChecker)) throw new Error('业务术语检查工具缺失，不能通过门禁');
+  const docFiles = ['README.md', ...readdirSync(path.join(root, 'docs')).filter(name => name.endsWith('.md')).sort().map(name => path.join('docs', name))];
+  run('业务文档术语检查', 'python', [wordingChecker, ...docFiles]);
   if (JSON.stringify(before) !== JSON.stringify(sourceHashes())) throw new Error('门禁期间源文件发生变化，请重新检查');
   if (JSON.stringify(dependencies) !== JSON.stringify(fileHashes(path.join(root, 'node_modules')))) throw new Error('门禁期间依赖发生变化，请重新检查');
   atomicJson(path.join(root, '.local', 'check-manifest.json'), {checkedAt: new Date().toISOString(), nodeVersion: process.version, sources: before, dependencies, dist: fileHashes(path.join(root, 'dist'))});

@@ -1,8 +1,9 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type ClipboardEvent,type KeyboardEvent as ReactKeyboardEvent,type PointerEvent as ReactPointerEvent} from 'react';
+import {Link} from 'react-router-dom';
 import {CaretDown,CaretRight,PencilSimple} from '@phosphor-icons/react';
 import {WorkbenchRowMenuButton,useWorkbenchMenu,workbenchOrderLink,workbenchRowMenu,type WorkbenchMenuItem} from './WorkbenchMenu';
-import {AlertCircle,FilePenLine,MessageSquareMore,Send,Truck} from 'lucide-react';
-import {api,type Order,qty,orderStatus,isOverdue,isQtyPositive,isQtyZero} from './api';
+import {AlertCircle,FilePenLine,ListChecks,MessageSquareMore,Send,Truck} from 'lucide-react';
+import {api,type Order,type OrderWorkflow,qty,orderStatus,isOverdue,isQtyPositive,isQtyZero} from './api';
 import {Badge,Modal,invalidateResource} from './common';
 import {SelectTag} from './SelectTag';
 import {PersonBadge} from './PersonBadge';
@@ -143,7 +144,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  const [heightPreview,setHeightPreview]=useState<{id:string;height:number}|null>(null);
  const [widthPreview,setWidthPreview]=useState<{id:string;width:number}|null>(null);
  const [viewportWidth,setViewportWidth]=useState(0);
- const [publishTarget,setPublishTarget]=useState<Order|null>(null);
+ const [publishTarget,setPublishTarget]=useState<(Order&OrderWorkflow)|null>(null);
  const [publishNumber,setPublishNumber]=useState('');
  const [publishSaving,setPublishSaving]=useState(false);
  const [publishError,setPublishError]=useState('');
@@ -674,7 +675,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   if(!trimmed){setPublishError('请先填写采购单号后再下发给供应商');return;}
   setPublishSaving(true);setPublishError('');
   try{
-   await api(`/orders/${publishTarget.id}/publish`,'POST',{purchaseNo:trimmed});
+   await api(`/orders/${publishTarget.id}/publish`,'POST',{purchaseNo:trimmed,expectedSourceSequence:publishTarget.sourceSequence});
    setPublishTarget(null);setPublishNumber('');
    invalidateResource('/orders');onDataChanged?.();
   }catch(error){
@@ -682,7 +683,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   }finally{setPublishSaving(false);}
  };
 
- function rowMenuItems(o:Order):WorkbenchMenuItem[]{
+ function rowMenuItems(o:Order&OrderWorkflow):WorkbenchMenuItem[]{
   const hasPending=Number(o.pendingCount)>0;
   const published=o.status==='published';
   const href=`/orders/${o.id}`;
@@ -696,6 +697,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    );
   }
   if(!isSupplier&&o.canManage!==false){
+   if(canPaste&&o.sourceAdoption)items.push({label:'核对并采纳来源资料',icon:<ListChecks size={16}/>,href:`${href}#order-source-adoption`});
    items.push({label:'下发订单',icon:<Send size={16}/>,disabled:!canPaste||o.status!=='review',hint:o.status==='review'?(canPaste?'确认并下发给供应商':'当前角色无权下发'):'订单已下发给供应商',run:()=>{setPublishTarget(o);setPublishNumber(o.purchaseNo??'');setPublishError('');}});
    if(o.sourceConflict)items.push({label:'核对来源差异',icon:<AlertCircle size={16}/>,href:`${href}#order-source`,hint:'来源有新版本待核对'});
   }
@@ -786,10 +788,13 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
     <div><dt>采购数量</dt><dd>{qty(publishTarget.effectiveQuantity)} {publishTarget.unit||'件'}</dd></div>
    </dl>
    <label className="field"><span>采购单号</span><input value={publishNumber} disabled={publishSaving} onChange={event=>{setPublishNumber(event.target.value);setPublishError('');}} placeholder="请填写采购单号" maxLength={100} autoFocus/></label>
+   {!publishNumber.trim()&&<p className="hint">请填写采购单号后再下发。</p>}
+   {!!publishTarget.publishBlockers?.length&&<p className="field-err">暂不能下发。{publishTarget.publishBlockers.join('；')}</p>}
+   {publishTarget.sourceAdoption&&<Link className="inline-link" to={`/orders/${publishTarget.id}#order-source-adoption`}>核对来源资料</Link>}
    {publishError&&<p className="field-err" role="alert">{publishError}</p>}
    <div className="button-group modal-actions">
     <button type="button" className="button" disabled={publishSaving} onClick={()=>setPublishTarget(null)}>取消</button>
-    <button type="button" className="button primary" disabled={publishSaving||!publishNumber.trim()} onClick={()=>void confirmPublish()}>{publishSaving?'正在下发…':'确认下发'}</button>
+    <button type="button" className="button primary" disabled={publishSaving||!publishNumber.trim()||!!publishTarget.publishBlockers?.length} onClick={()=>void confirmPublish()}>{publishSaving?'正在下发…':'确认下发'}</button>
    </div>
   </Modal>}
  </OrderImagePreviewProvider>;

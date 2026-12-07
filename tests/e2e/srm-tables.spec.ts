@@ -824,7 +824,8 @@ test('供应商在出货单页面通过采购单号与SKU级联创建出货单�
  }
  await expect(page.locator('.shipment-table tbody')).toContainText('SH-20261130-0001');
 
- await page.getByRole('button',{name:'新建出货单'}).click();
+ await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'新建出货单'}).click();
  const dialog=page.getByRole('dialog',{name:'新建出货单'});
  await dialog.getByLabel('选择采购单号').selectOption('PO-OPEN-1');
  // Auto-selects unique SKU in level-2 cascade and displays remaining quantity
@@ -858,7 +859,8 @@ test('发货记录提交响应断开后，订单详情识别已确认的原批�
  });
  await page.route(`**/api/orders/${order.id}`,route=>route.fulfill({json:{...order,shippedQuantity:'25',remainingQuantity:'75',shipments:[{id:'committed',shipmentNo:'SH-RETRY-1',submissionKey:submittedKey,quantity:'25',shippedOn:'2026-12-03'}]}}));
  await page.goto('/shipments');
- await page.getByRole('button',{name:'新建出货单'}).click();
+ await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'新建出货单'}).click();
  const draft=page.getByRole('dialog',{name:'新建出货单'});
  await draft.getByRole('searchbox',{name:'搜索采购单号或 SKU'}).fill('SKU-RETRY');
  await draft.getByLabel('选择采购单号').selectOption(order.number);
@@ -922,7 +924,9 @@ test('发货列表支持字段设置、按供应商和日期筛选及排序',asy
  expect(requests.some(value=>new URL(value).searchParams.get('supplier')==='另一供应商')).toBe(true);
  await page.keyboard.press('Escape');
  const downloadPromise=page.waitForEvent('download');
- await page.getByRole('button',{name:'导出'}).click();
+ await expect(page.locator('.order-toolbar .list-actions')).toHaveCount(0);
+ await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'导出 Excel'}).click();
  const downloadDialog=page.getByRole('dialog',{name:'导出出货单'});
  await downloadDialog.getByRole('button',{name:'确认导出 Excel'}).click();
  expect((await downloadPromise).suggestedFilename()).toBe('shipments.xlsx');

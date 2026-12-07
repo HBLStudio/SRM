@@ -41,7 +41,7 @@ test('实际详情页面按版本核对与采纳，供应商仅看到采纳后�
    await push(f,event('e2e-first',1,'100','金货'));
    const order=(await f.db.query('SELECT id FROM orders')).rows[0];
    const cookie=(await page.context().cookies(origin)).find(item=>item.name==='session');
-   const publish=await f.app.inject({method:'POST',url:`/api/orders/${order.id}/publish`,headers:{...headers(`session=${cookie?.value}`),origin},payload:{}});
+   const publish=await f.app.inject({method:'POST',url:`/api/orders/${order.id}/publish`,headers:{...headers(`session=${cookie?.value}`),origin},payload:{purchaseNo:'PO-SOURCE-DETAILS'}});
    expect(publish.statusCode,publish.body).toBe(200);
    const updated=event('e2e-details',2,'100','金货');
    updated.合同快照.订单类型=value('样品');
@@ -138,4 +138,84 @@ test('开发预览显示首版已收到但待采纳的订单类型',async({page}
   await expect(cell.getByText('大货',{exact:true})).toBeVisible();
   await expect(cell.getByText('待采纳',{exact:true})).toHaveCount(0);
  }finally{await f.close();}
+});
+
+for(const width of [1697,320])test.describe(`${width} 像素采购订单`,()=>{
+ test.use({hasTouch:width===320});
+ test(`开发预览批量采纳和下发保留逐笔限制（${width} 像素）`,async({page},testInfo)=>{
+ const f=await fixture();
+ try{
+  await seedUsers(f.db);
+  const buyer=await login(f.app,'buyer');
+  const supplier=await login(f.app,'supplier');
+  for(const [label,state] of [['ready','未填写'],['blocked','待补'],['stale','未填写']] as const){
+   const first=event(`first-${label}`);
+   first.合同永久编号=`contract-${label}`;
+   Object.assign(first.合同快照,{合同永久编号:first.合同永久编号,合同显示编号:`来源-${label}`,明细永久编号:`line-${label}`,SKU:`SKU-${label}`});
+   first.合同快照.图片栏状态={产品图:state,最终确认图片:state};
+   if(state==='待补')first.合同快照.附件资料状态='待补';
+   await push(f,first);
+  }
+  const orders=(await f.db.query('SELECT id, source_id FROM orders')).rows;
+  for(const order of orders){
+   const saved=await f.app.inject({method:'PATCH',url:`/api/orders/${order.id}`,headers:headers(buyer),payload:{number:`PO-${order.source_id}`}});
+   expect(saved.statusCode,saved.body).toBe(200);
+  }
+  let writes=0;
+  await page.route('**/api/**',async route=>{
+   const request=route.request();
+   const url=new URL(request.url());
+   if(request.method()==='POST')writes++;
+   const result=await f.app.inject({method:request.method() as 'GET'|'POST',url:url.pathname+url.search,
+    headers:{...headers(buyer),...(request.postData()?{'content-type':'application/json'}:{})},payload:request.postData()??undefined});
+   await route.fulfill({status:result.statusCode,contentType:'application/json',body:result.body});
+  });
+  await page.setViewportSize({width,height:850});
+  await page.goto('/orders');
+  const rows=page.locator('.order-table tbody tr.order-row');
+  await expect(rows).toHaveCount(3);
+  const blocked=rows.filter({hasText:'SKU-blocked'});
+  if(width===320)await blocked.getByRole('button',{name:/打开.*的菜单/}).tap();
+  else await blocked.getByText('SKU-blocked',{exact:true}).click({button:'right'});
+  await expect(page.getByRole('menuitem',{name:'核对并采纳来源资料'})).toHaveAttribute('href',/#order-source-adoption$/);
+  await page.getByRole('menuitem',{name:'下发订单',exact:true}).click();
+  const single=page.getByRole('dialog',{name:'确认下发给供应商'});
+  await expect(single).toContainText('产品图片、最终确认图片待 AIBJ 补齐外发资料');
+  await expect(single.getByRole('button',{name:'确认下发',exact:true})).toBeDisabled();
+  await single.getByRole('button',{name:'取消',exact:true}).click();
+  const chooseAll=async()=>{for(const box of await rows.getByRole('checkbox').all())await box.check();};
+  const openBatch=async(name:RegExp)=>{await page.getByRole('button',{name:'菜单',exact:true}).click();await page.getByRole('menuitem',{name}).click();};
+  await chooseAll();
+  await openBatch(/^批量采纳来源资料/);
+  const adoption=page.getByRole('dialog',{name:'批量采纳来源资料'});
+  await expect(adoption).toContainText('产品图片待 AIBJ 补齐外发资料');
+  await expect(adoption).toContainText('已选 3 笔，可办理 2 笔，跳过 1 笔');
+  expect(writes).toBe(0);
+  await page.screenshot({path:testInfo.outputPath('批量采纳.png')});
+  await adoption.getByRole('button',{name:'确认采纳 2 笔'}).click();
+  await expect(adoption).toContainText('成功 2 笔，未完成 0 笔，跳过 1 笔');
+  await adoption.getByRole('button',{name:'关闭',exact:true}).click();
+  await openBatch(/^批量采纳来源资料/);
+  await expect(adoption.getByRole('button',{name:'确认采纳 0 笔'})).toBeDisabled();
+  await adoption.getByRole('radio',{name:'仅采纳订单类型'}).check();
+  await adoption.getByRole('button',{name:'确认采纳 1 笔'}).click();
+  await expect(adoption).toContainText('成功 1 笔，未完成 0 笔，跳过 0 笔');
+  await adoption.getByRole('button',{name:'关闭',exact:true}).click();
+  await chooseAll();
+  await openBatch(/^批量下发给供应商/);
+  const publish=page.getByRole('dialog',{name:'批量下发给供应商'});
+  await expect(publish).toContainText('已选 3 笔，可办理 2 笔，跳过 1 笔');
+  expect(writes).toBe(3);
+  const stale=orders.find(order=>order.source_id==='contract-stale');
+  await f.db.query('UPDATE orders SET purchase_no=$2 WHERE id=$1',[stale.id,'PO-changed']);
+  await page.screenshot({path:testInfo.outputPath('批量下发.png')});
+  await publish.getByRole('button',{name:'确认下发 2 笔'}).click();
+  await expect(publish).toContainText('成功 1 笔，未完成 1 笔，跳过 1 笔');
+  await expect(publish).toContainText('采购单号已变化');
+  const result=await f.app.inject({url:'/api/orders',headers:headers(supplier)});
+  expect(result.json().map((order:{sku:string})=>order.sku)).toEqual(['SKU-ready']);
+  expect(result.json()[0].publishBlockers).toBeUndefined();
+  expect(result.json()[0].sourceAdoption).toBeUndefined();
+ }finally{await f.close();}
+ });
 });

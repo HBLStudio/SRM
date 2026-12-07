@@ -25,6 +25,29 @@ test('首次密码未修改不得访问业务，修改后保留当前会话',asy
   assert.equal((await f.app.inject({url:'/api/auth/me',headers:headers(cookie)})).json().mustChangePassword,false);
  }finally{await f.close();}
 });
+test('供应商密码最少 6 位，5 位被拒绝',async()=>{
+ const f=await fixture(),restore=mockFeishuDirectory(f.config);try{
+  await seedUsers(f.db);const admin=await login(f.app,'admin');
+  const base={username:'six-char-supplier',name:'六位密码文员',supplierId:'supplier',buyerId:'buyer'};
+  const short=await f.app.inject({method:'POST',url:'/api/admin/supplier-accounts',headers:headers(admin),payload:{...base,password:'Abc12'}});
+  assert.equal(short.statusCode,400);
+  const created=await f.app.inject({method:'POST',url:'/api/admin/supplier-accounts',headers:headers(admin),payload:{...base,password:'Abc123'}});
+  assert.equal(created.statusCode,200,created.body);
+  const signedIn=await f.app.inject({method:'POST',url:'/api/auth/login',headers:headers(),payload:{username:base.username,password:'Abc123'}});
+  assert.equal(signedIn.statusCode,200);
+  assert.equal(signedIn.json().mustChangePassword,true);
+ }finally{restore();await f.close();}
+});
+test('新建供应商账号未填写密码时使用默认密码 123456',async()=>{
+ const f=await fixture(),restore=mockFeishuDirectory(f.config);try{
+  await seedUsers(f.db);const admin=await login(f.app,'admin');
+  const created=await f.app.inject({method:'POST',url:'/api/admin/supplier-accounts',headers:headers(admin),payload:{username:'default-password-supplier',name:'默认密码文员',supplierId:'supplier',buyerId:'buyer'}});
+  assert.equal(created.statusCode,200,created.body);
+  const signedIn=await f.app.inject({method:'POST',url:'/api/auth/login',headers:headers(),payload:{username:'default-password-supplier',password:'123456'}});
+  assert.equal(signedIn.statusCode,200);
+  assert.equal(signedIn.json().mustChangePassword,true);
+ }finally{restore();await f.close();}
+});
 test('飞书未配置时明确提示；回调不接受无浏览器状态的凭证',async()=>{
  const f=await fixture();try{
   assert.equal((await f.app.inject({url:'/api/auth/feishu/start'})).statusCode,503);

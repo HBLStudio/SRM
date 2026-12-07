@@ -7,7 +7,7 @@ import type {Config} from './config.js';
 import type {Database,Queryable} from './db.js';
 import {audit,canManageOrder,canReadOrder,fail,requireAdmin,requireInternal,requireUser,type User} from './auth.js';
 import {orderVisibilityFilter,readIdempotencyKey,runIdempotent} from './access.js';
-import {sourceWarnings,fieldText,isUnmappedSupplierCode,loadVerifiedAttachmentKeys,type Snapshot} from './integration.js';
+import {attachmentKey,sourceWarnings,fieldText,isUnmappedSupplierCode,loadVerifiedAttachmentKeys,type Snapshot} from './integration.js';
 import {readVerifiedAttachmentFile,reconcileOrderFromAibj,syncOrderAttachments} from './aibj-client.js';
 import {adoptSourceDetails,attachmentUrl,sourcePictureGroups} from './source-order-details.js';
 import {createOrderPayloadSchema,orderLinkPayloadSchema,publishOrderPayloadSchema,updateOrderPayloadSchema,uploadOrderImagePayloadSchema} from '../shared/contracts.js';
@@ -30,6 +30,58 @@ import {
 
 export {assertPurchaseNoUnique,buildOrderListFilter,changeDto,FOLLOWER_NAME_SQL,orderDto};
 
+function sourceAdoptionBlockers(order:any,verified:ReadonlySet<string>){
+ const snapshot:Snapshot=order.source_snapshot;
+ const identity:string[]=[];
+ if(!order.supplier_active||order.supplier_code!==snapshot.供应商永久编号)identity.push('请先关联来源对应的有效供应商档案');
+ if(!order.buyer_enabled||!order.buyer_union_id||order.buyer_union_id!==snapshot.采购员飞书统一身份)identity.push('采购负责人与 AIBJ 来源身份待核对');
+ if(snapshot.来源状态!=='已下发'||order.production_state!=='normal')identity.push('当前订单状态不允许采纳来源资料');
+ const unverified=(file:Snapshot['附件清单'][number])=>!verified.has(attachmentKey(file.附件编号,file.资料版本,file.分类,file.内容摘要));
+ const groupReasons=sourcePictureGroups(snapshot).flatMap(group=>{
+  const label=group.label==='产品图'?'产品图片':group.label;
+  if(group.state==='待补')return [`${label}待 AIBJ 补齐外发资料`];
+  return group.files.some(unverified)?[`${label}尚未通过附件校验`]:[];
+ });
+ if(!groupReasons.length&&Number(order.source_details_accepted_seq)===0&&snapshot.附件清单.some(unverified))groupReasons.push('首版来源附件尚未通过校验');
+ return {all:[...identity,...groupReasons],typeOnly:[...identity,
+  ...(order.status!=='review'?['仅待核对订单可单独采纳订单类型']:[]),
+  ...(!fieldText(snapshot.订单类型).trim()?['来源未提供可单独采纳的订单类型']:order.execution.orderType===fieldText(snapshot.订单类型)?['该订单类型已生效']:[])]};
+}
+
+function orderPublishBlockers(order:any,verified:ReadonlySet<string>){
+ if(!order.supplier_active)return ['供应商档案不可用，请核对档案关联'];
+ if(order.order_source==='manual')return [
+  ...(!order.effective_quantity||Number(order.effective_quantity)<=0?['请先填写大于零的采购数量']:[]),
+  ...(!String(order.execution?.sku??'').trim()?['请先填写SKU']:[]),
+ ];
+ const snapshot:Snapshot=order.source_snapshot;
+ const warnings=sourceWarnings(snapshot,verified);
+ const missingPictures=snapshot.图片栏状态?sourcePictureGroups(snapshot).filter(group=>group.state==='待补'):[];
+ if(missingPictures.length){
+  const message=`${missingPictures.map(group=>group.label==='产品图'?'产品图片':group.label).join('、')}待 AIBJ 补齐外发资料`;
+  const position=warnings.indexOf('附件待拉取核验，暂不可发布');
+  if(position>=0)warnings[position]=message;
+  else warnings.push(message);
+ }
+ if(order.source_conflict)warnings.push('来源与当前协作资料有差异，请核对来源');
+ if(Number(order.source_details_accepted_seq)<Number(order.source_seq))warnings.push('来源版本待核对，请先核对订单类型与图片');
+ if(order.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口，请向 AIBJ 补查来源');
+ if(!order.buyer_active||order.buyer_union_id!==order.source_buyer_union_id)warnings.push('采购负责人身份待核对');
+ return [...new Set(warnings)];
+}
+
+function orderWorkflow(order:any,user:User,verified:ReadonlySet<string>){
+ if(!canManageOrder(user,order))return {};
+ const snapshot=order.source_snapshot as Snapshot|undefined;
+ const sourceUsable=!!snapshot&&typeof snapshot.SKU==='string'&&!!snapshot.订单类型&&Array.isArray(snapshot.附件清单)&&Array.isArray(snapshot.来源核对警告);
+ const canAdoptSource=order.order_source==='aibj'&&sourceUsable&&Number(order.source_details_accepted_seq)<Number(order.source_seq);
+ const sourceAdoption=canAdoptSource?{
+  sequence:Number(order.source_seq),orderType:fieldText(order.source_snapshot.订单类型),...sourceAdoptionBlockers(order,verified),
+ }:undefined;
+ const publishBlockers=order.status==='review'?(order.order_source==='manual'||sourceUsable?orderPublishBlockers(order,verified):['来源资料不完整，请向 AIBJ 补查来源']):undefined;
+ return {...(publishBlockers?{publishBlockers}:{}),...(sourceAdoption?{sourceAdoption}:{})};
+}
+
 // All business writers lock the supplier before the order, so a handover cannot
 // race an authorization decision. Source imports never acquire a supplier lock.
 export async function loadOrder(db:Queryable,id:string,user:User,lock=false) {
@@ -39,7 +91,7 @@ export async function loadOrder(db:Queryable,id:string,user:User,lock=false) {
   if(pointer.supplier_id)await db.query('SELECT id FROM suppliers WHERE id=$1 FOR SHARE',[pointer.supplier_id]);
  }
  const o=(await db.query(`SELECT o.*,s.name AS supplier_name,s.buyer_id,s.active AS supplier_active,s.lead_days AS supplier_lead_days,u.display_name AS buyer_name,u.avatar_url AS buyer_avatar_url,
-  s.source_id AS supplier_code,u.union_id AS buyer_union_id,(u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_enabled,
+  s.source_id AS supplier_code,u.union_id AS buyer_union_id,u.active AS buyer_active,(u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_enabled,
   ${IMAGE_SELECT_SQL}, ${FOLLOWER_AVATAR_SQL}
   FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN app_users u ON u.id=s.buyer_id
   WHERE o.id=$1 ${lock?'FOR UPDATE OF o':''}`,[id])).rows[0];
@@ -360,19 +412,25 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
  app.post<{Params:{id:string}}>('/api/orders/:id/resolve-supplier',async req=>{
   const u=requireAdmin(req);return db.transaction(async c=>{
    await requireCurrentActor(c,req,['superadmin','admin','buyer']);
-   const pointer=(await c.query('SELECT source_supplier_id FROM orders WHERE id=$1',[req.params.id])).rows[0];if(!pointer)fail(404,'订单不存在');
-   if(isUnmappedSupplierCode(pointer.source_supplier_id))fail(409,'该订单在 AIBJ 尚未完成正式供应商编号映射，请先在 AIBJ 关联后推送更新');
-   const s=(await c.query("SELECT s.*,u.union_id,(u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_active FROM suppliers s LEFT JOIN app_users u ON u.id=s.buyer_id WHERE s.source_id=$1 FOR SHARE OF s",[pointer.source_supplier_id])).rows[0];
-   if(!s?.active||!s.buyer_active)fail(409,'请先建立对应的有效供应商档案及采购负责人');
    const o=(await c.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];
-   if(o.status!=='review'||(o.source_conflict&&o.supplier_id))fail(409,'已发布或有来源差异的订单不能通过此操作变更关联');
-   if(o.source_supplier_id!==pointer.source_supplier_id)fail(409,'来源供应商已变化，请刷新后重新核对');
-   if(o.supplier_id&&o.supplier_id!==s.id)fail(409,'订单已有其他供应商关联，请人工核对');
+   if(!o)fail(404,'订单不存在');
+   const source=o.source_snapshot as Snapshot;
+   const latestSourceCode=typeof source?.供应商永久编号==='string'?source.供应商永久编号.trim():'';
+   const targetCode=o.status==='review'&&latestSourceCode?latestSourceCode:o.source_supplier_id;
+   if(isUnmappedSupplierCode(targetCode))fail(409,'该订单在 AIBJ 尚未完成正式供应商编号映射，请先在 AIBJ 关联后推送更新');
+   const s=(await c.query("SELECT s.*,u.union_id,(u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_active FROM suppliers s LEFT JOIN app_users u ON u.id=s.buyer_id WHERE s.source_id=$1 FOR SHARE OF s",[targetCode])).rows[0];
+   if(!s?.active||!s.buyer_active)fail(409,'请先建立对应的有效供应商档案及采购负责人');
+   const identityChanged=targetCode!==o.source_supplier_id;
+   if(o.status!=='review')fail(409,'已发布或有来源差异的订单不能通过此操作变更关联');
+   if(!identityChanged&&o.source_conflict&&o.supplier_id)fail(409,'已发布或有来源差异的订单不能通过此操作变更关联');
+   if(!identityChanged&&o.supplier_id&&o.supplier_id!==s.id)fail(409,'订单已有其他供应商关联，请人工核对');
+   const sourceBuyer=typeof source?.采购员飞书统一身份==='string'?source.采购员飞书统一身份:o.source_buyer_union_id;
    const verifiedKeys=await loadVerifiedAttachmentKeys(c,o.id);
-   const warnings=sourceWarnings(o.source_snapshot,verifiedKeys);if(s.union_id!==o.source_buyer_union_id)warnings.push('采购负责人身份待核对');
+   const warnings=sourceWarnings(source,verifiedKeys);if(s.union_id!==sourceBuyer)warnings.push('采购负责人身份待核对');
    if(o.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口');
-   await c.query('UPDATE orders SET supplier_id=$2,warnings=$3,updated_at=now() WHERE id=$1',[o.id,s.id,JSON.stringify([...new Set(warnings)])]);
-   await audit(c,u.id,AUDIT_ACTIONS.RESOLVE_SUPPLIER_LINK,o.id,s.id);return {ok:true};
+   await c.query('UPDATE orders SET supplier_id=$2,source_supplier_id=$3,source_buyer_union_id=$4,warnings=$5,updated_at=now() WHERE id=$1',[o.id,s.id,targetCode,sourceBuyer,JSON.stringify([...new Set(warnings)])]);
+   await audit(c,u.id,AUDIT_ACTIONS.RESOLVE_SUPPLIER_LINK,o.id,s.id,{fromSupplierId:o.supplier_id,fromSourceCode:o.source_supplier_id,toSourceCode:targetCode});
+   return {ok:true,supplierId:s.id,supplierName:s.name,sourceSupplierId:targetCode};
   });
  });
 
@@ -468,8 +526,15 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   const limitIdx=params.length+1,offsetIdx=params.length+2;
   const options=req.query as {groupByBatch?:string;replies?:string};
   const replyField=options.replies==='1'&&u.role==='supplier'?`,${SUPPLIER_REPLY_KIND_SQL} AS reply_kind`:'';
+  const showWorkflow=u.role!=='supplier'&&u.role!=='follower';
+  const workflowFields=showWorkflow?`,s.active AS supplier_active,s.source_id AS supplier_code,u.active AS buyer_active,u.union_id AS buyer_union_id,
+   (u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_enabled,
+   CASE WHEN o.order_source='aibj' AND (o.status='review' OR o.source_details_accepted_seq<o.source_seq) AND jsonb_array_length(o.source_snapshot->'附件清单')>0 THEN
+    (SELECT json_agg(json_build_array(attachment_id,version,category,actual_digest)) FROM order_attachments
+     WHERE order_id=o.id AND status='verified' AND actual_digest IS NOT NULL AND storage_path IS NOT NULL) END AS verified_keys`:'';
+  const listDto=(order:any)=>({...orderDto(order,u),...(showWorkflow?orderWorkflow(order,u,new Set((order.verified_keys??[]).map((key:[string,string,string,string])=>attachmentKey(...key)))):{})});
   const listFields=`o.*,(SELECT count(*) FROM order_changes c WHERE c.order_id=o.id AND c.status IN ('pending','resuming')) AS pending_count,
-    s.name AS supplier_name,s.buyer_id,s.lead_days AS supplier_lead_days,u.display_name AS buyer_name,u.avatar_url AS buyer_avatar_url,${IMAGE_SELECT_SQL},${FOLLOWER_AVATAR_SQL}${replyField}`;
+    s.name AS supplier_name,s.buyer_id,s.lead_days AS supplier_lead_days,u.display_name AS buyer_name,u.avatar_url AS buyer_avatar_url,${IMAGE_SELECT_SQL},${FOLLOWER_AVATAR_SQL}${replyField}${workflowFields}`;
   const listJoins='LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN app_users u ON u.id=s.buyer_id';
   if(query.paged&&u.role!=='supplier'&&options.groupByBatch==='1'&&options.replies!=='1'){
    const {rows}=await db.query(
@@ -488,7 +553,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
      ORDER BY ranked.position`,[...params,query.limit,query.offset]);
    const total=rows[0]?.total_orders??0,totalGroups=rows[0]?.total_groups??0;
    reply.header('X-Total-Count',String(total));
-   return {items:rows.filter(order=>order.id!==null).map(order=>orderDto(order,u)),total,totalGroups,page:query.page,pageSize:query.limit};
+   return {items:rows.filter(order=>order.id!==null).map(listDto),total,totalGroups,page:query.page,pageSize:query.limit};
   }
   const {rows}=await db.query(
    `WITH matched AS (
@@ -509,7 +574,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   );
   const total=rows[0]?.total_orders??0;
   reply.header('X-Total-Count',String(total));
-  const items=rows.filter(o=>o.id!==null).map(o=>orderDto(o,u));
+  const items=rows.filter(o=>o.id!==null).map(listDto);
   return query.paged?{items,total,page:query.page,pageSize:query.limit}:items;
  });
 
@@ -537,6 +602,8 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   });
   const attachments=attRows.filter(row=>row.adopted).map(row=>toAttachment(row));
   const snapshot:Snapshot=o.source_snapshot;
+  const verified=new Set(attRows.filter(row=>row.verified).map(row=>attachmentKey(row.attachment_id,row.version,row.category,row.expected_digest)));
+  const workflow=orderWorkflow(o,u,verified);
   const sourceReview=u.role!=='supplier'&&o.order_source==='aibj'&&Number(o.source_details_accepted_seq)<Number(o.source_seq)?(()=>{
    const rowFor=(a:Snapshot['附件清单'][number])=>attRows.find(row=>row.attachment_id===a.附件编号&&row.version===a.资料版本&&row.category===a.分类&&row.expected_digest===a.内容摘要);
    const groups=sourcePictureGroups(snapshot).map(group=>({label:group.label,state:group.state,files:group.files.map(a=>{
@@ -544,13 +611,11 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
     return row?toAttachment(row,true):{attachmentId:a.附件编号,category:a.分类,fileName:a.文件名,contentType:a.实际类型,byteSize:a.字节数,version:a.资料版本,status:'pending'};
    })}));
    const pendingAttachments=snapshot.附件清单.some(a=>!rowFor(a)?.verified);
-   const matchingIdentity=Boolean(o.supplier_id&&o.supplier_active&&o.buyer_enabled&&o.supplier_code===snapshot.供应商永久编号&&o.buyer_union_id&&o.buyer_union_id===snapshot.采购员飞书统一身份&&snapshot.来源状态==='已下发'&&o.production_state==='normal');
    const orderType=fieldText(snapshot.订单类型);
    return {sequence:Number(o.source_seq),orderType,orderTypeState:snapshot.订单类型.状态,groups,pendingAttachments,
-    canAdoptTypeOnly:canManageOrder(u,o)&&matchingIdentity&&o.status==='review'&&Boolean(orderType.trim())&&o.execution.orderType!==orderType,
-    canAdopt:canManageOrder(u,o)&&matchingIdentity&&!(Number(o.source_details_accepted_seq)===0&&pendingAttachments)&&!groups.some(group=>group.state==='待补'||group.files.some(file=>file.status!=='verified'))};
+    canAdoptTypeOnly:workflow.sourceAdoption?.typeOnly.length===0,canAdopt:workflow.sourceAdoption?.all.length===0};
   })():undefined;
-  return {...orderDto(o,u),shipments,changes,draft,attachments,...(sourceReview?{sourceReview}:{})};
+  return {...orderDto(o,u),...workflow,shipments,changes,draft,attachments,...(sourceReview?{sourceReview}:{})};
  });
 
  app.get<{Params:{id:string;attachmentId:string};Querystring:{ref?:string;candidate?:string}}>('/api/orders/:id/attachments/:attachmentId',async(req,reply)=>{
@@ -624,11 +689,17 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
  });
 
  app.post<{Params:{id:string}}>('/api/orders/:id/publish',async req=>{
-  const u=requireInternal(req);
+  requireInternal(req);
   const body=publishOrderPayloadSchema.parse(req.body??{});
   return db.transaction(async c=>{
-   await requireCurrentActor(c,req,['superadmin','admin','buyer']);
-   const o=await loadOrder(c,req.params.id,u,true);if(o.status==='published')return {ok:true};
+   const actor=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
+   const o=await loadOrder(c,req.params.id,actor,true);
+   if(o.status==='published'){
+    if(body.expectedPurchaseNo!==undefined)fail(409,'订单已下发，请刷新查看');
+    return {ok:true};
+   }
+   if(body.expectedSourceSequence!==undefined&&Number(o.source_seq)!==body.expectedSourceSequence)fail(409,'来源版本已变化，请刷新后重新核对');
+   if(body.expectedPurchaseNo!==undefined&&o.purchase_no!==body.expectedPurchaseNo)fail(409,'采购单号已变化，请刷新后重新核对');
    const isManual=o.order_source==='manual';
    let nextDisplayNo:string=o.display_no;
    let nextPurchaseNo:string|null=o.purchase_no;
@@ -638,17 +709,8 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const validated=await assertPurchaseNoUnique(c,purchaseNo,{orderIds:[o.id],batchNo:o.source_batch_no,fillGroupId:keepFillGroup?o.purchase_no_fill_group_id:null});
    nextDisplayNo=validated;
    nextPurchaseNo=validated;
-   if(!isManual){
-    const verifiedKeys=await loadVerifiedAttachmentKeys(c,o.id);
-    const warnings=sourceWarnings(o.source_snapshot,verifiedKeys);
-    if(o.source_conflict||Number(o.source_details_accepted_seq)<Number(o.source_seq)||o.warnings.includes('来源同步序号存在缺口'))warnings.push('来源版本待核对');
-    const buyer=(await c.query('SELECT union_id,active FROM app_users WHERE id=$1',[o.buyer_id])).rows[0];
-    if(!buyer?.active||buyer.union_id!==o.source_buyer_union_id)warnings.push('采购负责人身份待核对');
-    if(warnings.length)fail(409,'暂不能发布：'+[...new Set(warnings)].join('；'));
-   }else{
-    if(!o.effective_quantity||Number(o.effective_quantity)<=0)fail(409,'暂不能发布：请先填写大于零的采购数量');
-    if(!String(o.execution?.sku??'').trim())fail(409,'暂不能发布：请先填写SKU');
-   }
+   const warnings=orderPublishBlockers(o,isManual?new Set():await loadVerifiedAttachmentKeys(c,o.id));
+   if(warnings.length)fail(409,'暂不能发布：'+warnings.join('；'));
    const purchaseDate=beijingDate();
    const exec={...o.execution};
    if(o.supplier_lead_days!==null&&o.supplier_lead_days!==undefined){
@@ -669,7 +731,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
     `UPDATE orders SET status='published',display_no=$2,purchase_no=$3,purchase_date=$4,published_at=now(),execution=$5,warnings='[]',purchase_no_fill_group_id=CASE WHEN $6::boolean THEN purchase_no_fill_group_id ELSE NULL END,updated_at=now() WHERE id=$1`,
     [o.id,nextDisplayNo,nextPurchaseNo,purchaseDate,JSON.stringify(exec),keepFillGroup]
    );
-   await audit(c,u.id,AUDIT_ACTIONS.PUBLISH_ORDER,o.id,o.supplier_id,{name:nextDisplayNo,purchaseDate,previousDueDate:o.execution?.dueDate??null,dueDate:exec.dueDate??null});
+   await audit(c,actor.id,AUDIT_ACTIONS.PUBLISH_ORDER,o.id,o.supplier_id,{name:nextDisplayNo,purchaseDate,previousDueDate:o.execution?.dueDate??null,dueDate:exec.dueDate??null});
    return {ok:true,number:nextDisplayNo,purchaseDate,dueDate:exec.dueDate??''};
   });
  });

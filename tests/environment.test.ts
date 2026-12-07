@@ -12,7 +12,7 @@ test('同一业务数据库不能切换成其他运行环境或正式资料范�
 
 test('开发环境接受指定公网和本机来源并拒绝其他来源',async()=>{
  const f=await fixture();try{
-  Object.assign(f.config,{env:'development',origin:'https://srm.example.com:53017'});
+  Object.assign(f.config,{env:'development',origin:'https://beta.u622068.nyat.app:53017'});
   const local=await f.app.inject({method:'POST',url:'/api/auth/logout',headers:{origin:'http://127.0.0.1:4317'}});
   const external=await f.app.inject({method:'POST',url:'/api/auth/logout',headers:{origin:f.config.origin}});
   const untrusted=await f.app.inject({method:'POST',url:'/api/auth/logout',headers:{origin:'https://untrusted.example'}});
@@ -22,14 +22,14 @@ test('开发环境接受指定公网和本机来源并拒绝其他来源',async(
 
 test('飞书授权使用公网回调并只为HTTPS公网设置安全状态Cookie',async()=>{
  const f=await fixture();try{
-  Object.assign(f.config,{origin:'https://srm.example.com:53017',feishuAppId:'test-app',feishuAppSecret:'test-secret',feishuRedirect:'https://srm.example.com:53017/api/auth/feishu/callback'});
-  const external=await f.app.inject({url:'/api/auth/feishu/start',headers:{host:'127.0.0.1:4318','x-forwarded-host':'srm.example.com:53017','x-forwarded-proto':'https'}});
+  Object.assign(f.config,{origin:'https://beta.u622068.nyat.app:53017',feishuAppId:'test-app',feishuAppSecret:'test-secret',feishuRedirect:'https://beta.u622068.nyat.app:53017/api/auth/feishu/callback'});
+  const external=await f.app.inject({url:'/api/auth/feishu/start',headers:{host:'127.0.0.1:4318','x-forwarded-host':'beta.u622068.nyat.app:53017','x-forwarded-proto':'https'}});
   const authorization=new URL(external.headers.location!);
   assert.equal(external.statusCode,302);assert.equal(authorization.searchParams.get('redirect_uri'),f.config.feishuRedirect);
   assert.ok(external.headers['set-cookie']?.includes('Secure'));
   Object.assign(f.config,{env:'development'});
   const local=await f.app.inject({url:'/api/auth/feishu/start',headers:{host:'127.0.0.1:4318','x-forwarded-host':'127.0.0.1:4317','x-forwarded-proto':'http'}});
-  assert.equal(local.headers.location,'https://srm.example.com:53017/api/auth/feishu/start');assert.equal(local.headers['set-cookie'],undefined);
+  assert.equal(local.headers.location,'https://beta.u622068.nyat.app:53017/api/auth/feishu/start');assert.equal(local.headers['set-cookie'],undefined);
  }finally{await f.close();}
 });
 

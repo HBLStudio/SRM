@@ -27,7 +27,7 @@ try{
  await db.migrate();
  await bindEnvironment(config,db);
  const result=await bootstrapSuperAdmin(db,config);
- console.log(result.alreadyInitialized?'正式库超级管理员已初始化，未重复创建。':'正式库超级管理员初始化完成。');
+ console.log(result.alreadyInitialized?'正式库超级管理员已初始化，未重复创建。':'正式库超级管理员（黄彬琳）初始化完成。');
 }catch(error){
  console.error(error instanceof Error?error.message:'正式库初始化未完成');
  process.exitCode=1;

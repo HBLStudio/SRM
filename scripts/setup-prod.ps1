@@ -1,7 +1,6 @@
 ﻿param(
  [string]$PostgresBin='C:\Program Files\PostgreSQL\17\bin',
- [Parameter(Mandatory=$true)][string]$Origin,
- [Parameter(Mandatory=$true)][string]$InitialSuperadminName,
+ [string]$Origin='https://beta.u622068.nyat.app:53017',
  [int]$Port=4317
 )
 $ErrorActionPreference='Stop'
@@ -9,7 +8,6 @@ $projectRoot=Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $projectRoot
 try{
  if(-not $Origin.StartsWith('https://')){throw '正式环境入口必须为 HTTPS 地址。'}
- if(-not $InitialSuperadminName.Trim() -or $InitialSuperadminName -match '[\r\n"#]'){throw '请填写有效的初始超级管理员姓名。'}
  & (Join-Path $PSScriptRoot 'db-control.ps1') start -PostgresBin $PostgresBin
 
  $devEnvPath=Join-Path $projectRoot '.env'
@@ -46,10 +44,9 @@ try{
    'HOST=127.0.0.1',
    "PORT=$Port",
    "APP_ORIGIN=$Origin",
-   ('INITIAL_SUPERADMIN_NAME="' + $InitialSuperadminName.Trim() + '"'),
    "DATABASE_URL=$prodDbUrl",
    "AIBJ_PUSH_SECRET=$pushSecret",
-   "AIBJ_KEY_ID=prod-$([guid]::NewGuid().ToString('N'))",
+   'AIBJ_KEY_ID=prod-20261126',
    'AIBJ_SOURCE_ENV=正式',
    'AIBJ_DATA_SCOPE=正式业务',
    'SESSION_HOURS=12',

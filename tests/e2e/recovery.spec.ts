@@ -4,8 +4,7 @@ import {createBrowserSupplier} from './supplier-account.js';
 let fixtureId:string;let account:Awaited<ReturnType<typeof createBrowserSupplier>>;test.afterAll(async()=>{if(fixtureId)await removeBrowserFixture(fixtureId);await account?.cleanup();});
 test('匿名开发页面不能读取本地运行资料',async({request})=>{
  await writeFile('.local/anonymous-check.txt','harmless-static-access-marker');
- const workspace=process.cwd().replaceAll('\\','/');
- for(const path of ['/.local/anonymous-check.txt','/.LOCAL/anonymous-check.txt','/%2elocal/anonymous-check.txt',`/@fs/${workspace}/.local/anonymous-check.txt`]){const r=await request.get(path);expect(r.status()).toBe(403);expect(await r.text()).not.toContain('harmless-static-access-marker');}
+ for(const path of ['/.local/anonymous-check.txt','/.LOCAL/anonymous-check.txt','/%2elocal/anonymous-check.txt','/@fs/D:/供应商管理/.local/anonymous-check.txt']){const r=await request.get(path);expect(r.status()).toBe(403);expect(await r.text()).not.toContain('harmless-static-access-marker');}
 });
 test('发齐后响应丢失，刷新会核实原批次并阻止重复登记',async({page})=>{
  const config=loadConfig();if(config.env!=='development'||config.dataScope!=='隔离测试')throw new Error('仅本地隔离验收');const db=new Database(config.databaseUrl);let id:string;

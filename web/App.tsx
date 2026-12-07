@@ -11,6 +11,7 @@ import {clearResourceCache,setResourceIdentity,ErrorBox,Feedback,Loading,Modal,u
 import {HelpPanel,NotificationPanel} from './components/UtilityPanels';
 import {OrderImagePreviewProvider} from './OrderImagePreview';
 import type {OrderNotifications} from '../shared/order-notifications';
+import {PASSWORD_MIN_LENGTH} from '../shared/contracts';
 const OrdersPage=lazy(()=>import('./Orders').then(m=>({default:m.OrdersPage})));
 const ShipmentsPage=lazy(()=>import('./Orders').then(m=>({default:m.ShipmentsPage})));
 const OrderDetail=lazy(()=>import('./OrderDetail').then(m=>({default:m.OrderDetail})));
@@ -162,7 +163,7 @@ function PasswordPage(){
    <h1>先设置自己的密码</h1>
    <p className="muted">请设置新密码后进入订单。</p>
    <form className="form-stack" onSubmit={submit}>
-    <label>新密码（至少10位）<input name="new" type="password" minLength={10} maxLength={128} autoComplete="new-password" required/></label>
+    <label>新密码（至少{PASSWORD_MIN_LENGTH}位）<input name="new" type="password" minLength={PASSWORD_MIN_LENGTH} maxLength={128} autoComplete="new-password" required/></label>
     <label>再次输入新密码<input name="repeat" type="password" autoComplete="new-password" required/></label>
     <Feedback error={error} requestId={reqId}/>
     <button className="button primary" disabled={busy}>保存并进入系统</button>

@@ -144,7 +144,7 @@ test('分配账号时原负责人为演示或失效人员，可明确指定有�
 
 test('超级管理员默认不是采购员，显式添加后可兼任采购员且移除时保留超级管理员身份',async()=>{
  const f=await fixture(),restore=mockFeishuDirectory(f.config,[
-  {union_id:'union-admin',name:'测试管理员',status:{is_activated:true}},
+  {union_id:'union-admin',name:'黄彬琳',status:{is_activated:true}},
   {union_id:'union-buyer',name:'已添加采购员',status:{is_activated:true}}
  ]);
  try{

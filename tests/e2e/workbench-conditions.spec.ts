@@ -24,6 +24,45 @@ async function checkPanel(panel:Locator){
 }
 
 for(const viewport of [{width:1697,height:956},{width:320,height:720}]){
+ test(`显示设置跨工作台同步，发货导出进入共用菜单（${viewport.width} 像素）`,async({page},testInfo)=>{
+  await page.setViewportSize(viewport);
+  await page.route('**/api/auth/me',route=>route.fulfill({json:admin}));
+  await page.route('**/api/auth/options',route=>route.fulfill({json:{environment:'development'}}));
+  await page.route('**/api/orders/summary',route=>route.fulfill({json:{metrics:{total:0,review:0,pendingShip:0,replies:0,overdue:0,complete:0},attention:[],attentionTotal:0,supplierNames:[]}}));
+  await page.route(/\/api\/(orders|changes|shipments|integration-events|admin\/audit)\?/,route=>route.fulfill({json:emptyPage}));
+  await page.route('**/api/suppliers',route=>route.fulfill({json:[]}));
+  await page.route('**/api/admin/users',route=>route.fulfill({json:people}));
+  const openDisplay=async()=>{
+   await page.getByRole('button',{name:'显示设置',exact:true}).first().click();
+   return page.getByRole('dialog',{name:'显示设置',exact:true});
+  };
+  await page.goto('/orders');
+  let display=await openDisplay();
+  await display.getByRole('button',{name:'底部',exact:true}).click();
+  await page.goto('/shipments');
+  await expect(page.locator('[data-order-table-scroller]')).toHaveAttribute('data-h-scroll-position','bottom');
+  await expect(page.locator('.order-toolbar .list-actions,.page-head-actions')).toHaveCount(0);
+  const settings=page.locator('.order-control-row .order-list-settings');
+  await expect(settings.getByRole('button',{name:'字段配置',exact:true})).toBeVisible();
+  await settings.getByRole('button',{name:'菜单',exact:true}).click();
+  await page.getByRole('menuitem',{name:'导出 Excel'}).click();
+  await expect(page.getByRole('dialog',{name:'导出出货单'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  display=await openDisplay();
+  await expect(display.getByRole('button',{name:'底部',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.screenshot({path:testInfo.outputPath('发货显示设置.png')});
+  await display.getByRole('button',{name:'列表',exact:true}).click();
+  await expect(page.locator('.order-workbench')).toHaveAttribute('data-scroll-mode','list');
+  await page.keyboard.press('Escape');
+  await page.screenshot({path:testInfo.outputPath('发货工作台.png')});
+  for(const path of ['/changes','/suppliers','/people','/records','/records?tab=audit','/orders']){
+   await page.goto(path);
+   await expect(page.locator('.order-workbench[data-scroll-mode="list"]')).toHaveCount(path==='/people'?3:1);
+  }
+  display=await openDisplay();
+  await display.getByRole('button',{name:'整页',exact:true}).click();
+  await expect(display.getByRole('button',{name:'底部',exact:true})).toHaveAttribute('aria-pressed','true');
+ });
  for(const [index,workbench] of workbenches.entries()){
   test(`列表共用筛选和排序 ${workbench.section??workbench.path}（${viewport.width} 像素）`,async({page},testInfo)=>{
    await page.setViewportSize(viewport);

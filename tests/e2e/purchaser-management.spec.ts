@@ -61,7 +61,7 @@ test('分配供应商账号继续核对当前采购负责人',async({page})=>{
  const dialog=page.getByRole('dialog',{name:'分配供应商账号',exact:true});
  await dialog.getByLabel('使用人员姓名').fill('供应商文员');await dialog.getByLabel('登录账号').fill('supplier-login');
  await dialog.getByRole('combobox',{name:'所属供应商'}).click();await page.getByRole('option',{name:'测试供应商',exact:true}).click();
- await dialog.getByLabel('初始密码（至少10位）').fill('Initial-pass-123');
+ await dialog.getByLabel('初始密码（至少6位）').fill('Initial-pass-123');
  await dialog.getByRole('button',{name:'保存更改',exact:true}).click();
  await expect(dialog.getByRole('combobox',{name:'采购负责人',exact:true})).toBeFocused();expect(submitted).toBeNull();
  await dialog.getByRole('combobox',{name:'采购负责人',exact:true}).click();

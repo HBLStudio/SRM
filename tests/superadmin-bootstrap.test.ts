@@ -14,17 +14,15 @@ function mockDirectory(people:any[]){
  };
 }
 
-const testAdministrator='测试管理员';
-
-test('只为通讯录中唯一且在职的指定人员初始化超级管理员',async()=>{
+test('只为通讯录中唯一且在职的黄彬琳初始化超级管理员',async()=>{
  const f=await fixture();const originalFetch=globalThis.fetch;
  try{
   Object.assign(f.config,{feishuAppId:'bootstrap-test-app',feishuAppSecret:'test-secret'});
-  clearFeishuDirectoryCache();globalThis.fetch=mockDirectory([{union_id:'union-huang',name:testAdministrator,status:{is_activated:true,is_resigned:false,is_frozen:false}}]);
-  const result=await bootstrapSuperAdmin(f.db,f.config,testAdministrator);
+  clearFeishuDirectoryCache();globalThis.fetch=mockDirectory([{union_id:'union-huang',name:'黄彬琳',status:{is_activated:true,is_resigned:false,is_frozen:false}}]);
+  const result=await bootstrapSuperAdmin(f.db,f.config);
   assert.equal(result.alreadyInitialized,false);
   assert.equal((await f.db.query("SELECT role,display_name,active,password_hash FROM app_users WHERE union_id='union-huang'" )).rows[0].role,'superadmin');
-  const repeated=await bootstrapSuperAdmin(f.db,f.config,testAdministrator);assert.equal(repeated.alreadyInitialized,true);
+  const repeated=await bootstrapSuperAdmin(f.db,f.config);assert.equal(repeated.alreadyInitialized,true);
   assert.equal((await f.db.query("SELECT count(*)::int AS total FROM app_users WHERE role='superadmin'" )).rows[0].total,1);
  }finally{globalThis.fetch=originalFetch;clearFeishuDirectoryCache();await f.close();}
 });
@@ -34,10 +32,10 @@ test('通讯录中的同名人员不唯一时拒绝初始化',async()=>{
  try{
   Object.assign(f.config,{feishuAppId:'bootstrap-duplicate-app',feishuAppSecret:'test-secret'});
   clearFeishuDirectoryCache();globalThis.fetch=mockDirectory([
-   {union_id:'union-one',name:testAdministrator,status:{is_activated:true,is_resigned:false,is_frozen:false}},
-   {union_id:'union-two',name:testAdministrator,status:{is_activated:true,is_resigned:false,is_frozen:false}}
+   {union_id:'union-one',name:'黄彬琳',status:{is_activated:true,is_resigned:false,is_frozen:false}},
+   {union_id:'union-two',name:'黄彬琳',status:{is_activated:true,is_resigned:false,is_frozen:false}}
   ]);
-  await assert.rejects(()=>bootstrapSuperAdmin(f.db,f.config,testAdministrator),/不是唯一匹配项/);
+  await assert.rejects(()=>bootstrapSuperAdmin(f.db,f.config),/不是唯一匹配项/);
   assert.equal((await f.db.query("SELECT count(*)::int AS total FROM app_users WHERE role='superadmin'" )).rows[0].total,0);
  }finally{globalThis.fetch=originalFetch;clearFeishuDirectoryCache();await f.close();}
 });
