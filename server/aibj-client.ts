@@ -82,7 +82,7 @@ export async function readVerifiedAttachmentFile(config:Config,storagePath:strin
 }
 
 /**
- * Call AIBJ 接口003 (GET /api/integrations/supplier-collaboration/contracts/:contractId)
+ * Call 尚达 PCM 接口003 (GET /api/integrations/supplier-collaboration/contracts/:contractId)
  * with x-aibj-event-id = contractId.
  */
 export async function fetchAibjContractSnapshot(
@@ -90,34 +90,34 @@ export async function fetchAibjContractSnapshot(
  contractId:string,
  signal?:AbortSignal
 ){
- if(!config.aibjBaseUrl)fail(503,'尚未配置 AIBJ 接口地址，暂无法补查来源合同');
+ if(!config.aibjBaseUrl)fail(503,'尚未配置尚达 PCM 接口地址，暂无法补查来源合同');
  const urlPath=`/api/integrations/supplier-collaboration/contracts/${encodeURIComponent(contractId)}`;
  const headers=signAibjRequest(config,'GET',urlPath,contractId);
  let response:Response;
  try{
   response=await fetch(`${config.aibjBaseUrl}${urlPath}`,{method:'GET',headers,redirect:'error',signal:signal??AbortSignal.timeout(15_000)});
  }catch{
-  fail(502,'连接 AIBJ 补查接口失败，请稍后重试');
+  fail(502,'连接尚达 PCM 补查接口失败，请稍后重试');
  }
  if(!response.ok){
   await response.body?.cancel().catch(()=>{});
-  if(response.status===404)fail(404,'AIBJ 中未找到对应合同记录');
-  if(response.status===401||response.status===403)fail(502,'AIBJ 补查鉴权或数据范围不匹配');
-  fail(502,`AIBJ 补查接口返回异常状态（${response.status}）`);
+  if(response.status===404)fail(404,'尚达 PCM 中未找到对应合同记录');
+  if(response.status===401||response.status===403)fail(502,'尚达 PCM 补查鉴权或数据范围不匹配');
+  fail(502,`尚达 PCM 补查接口返回异常状态（${response.status}）`);
  }
  let raw:unknown;
- try{raw=await response.json();}catch{fail(502,'AIBJ 补查响应格式不正确');}
+ try{raw=await response.json();}catch{fail(502,'尚达 PCM 补查响应格式不正确');}
  const parsed=queryContractResponseSchema.safeParse(raw);
- if(!parsed.success)fail(502,'AIBJ 补查返回结构不符合契约要求');
+ if(!parsed.success)fail(502,'尚达 PCM 补查返回结构不符合契约要求');
  const data=parsed.data;
- if(data.数据范围!==config.dataScope)fail(403,'AIBJ 补查返回的数据范围与当前环境不匹配');
- if(data.合同永久编号!==contractId||data.合同快照.合同永久编号!==contractId)fail(502,'AIBJ 补查返回的合同编号不一致');
- if(digest(data.合同快照)!==data.内容摘要)fail(502,'AIBJ 补查返回的快照内容摘要不匹配');
+ if(data.数据范围!==config.dataScope)fail(403,'尚达 PCM 补查返回的数据范围与当前环境不匹配');
+ if(data.合同永久编号!==contractId||data.合同快照.合同永久编号!==contractId)fail(502,'尚达 PCM 补查返回的合同编号不一致');
+ if(digest(data.合同快照)!==data.内容摘要)fail(502,'尚达 PCM 补查返回的快照内容摘要不匹配');
  return data;
 }
 
 /**
- * Call AIBJ 接口004 (GET /api/integrations/supplier-collaboration/contracts/:contractId/attachments/:attachmentId)
+ * Call 尚达 PCM 接口004 (GET /api/integrations/supplier-collaboration/contracts/:contractId/attachments/:attachmentId)
  * with x-aibj-event-id = attachmentId, verify both header digest and snapshot expected digest, and persist atomically.
  */
 async function downloadAndVerifyAttachment(
@@ -127,26 +127,26 @@ async function downloadAndVerifyAttachment(
  versioned:boolean,
  signal?:AbortSignal
 ):Promise<{actualDigest:string;storagePath:string;contentType:string;byteSize:number}>{
- if(!config.aibjBaseUrl)fail(503,'尚未配置 AIBJ 接口地址，暂无法拉取附件');
+ if(!config.aibjBaseUrl)fail(503,'尚未配置尚达 PCM 接口地址，暂无法拉取附件');
  const urlPath=`/api/integrations/supplier-collaboration/contracts/${encodeURIComponent(contractId)}/attachments/${encodeURIComponent(att.附件编号)}${versioned?`?version=${encodeURIComponent(att.资料版本)}`:''}`;
  const headers=signAibjRequest(config,'GET',urlPath,att.附件编号);
  let response:Response;
  try{
   response=await fetch(`${config.aibjBaseUrl}${urlPath}`,{method:'GET',headers,redirect:'error',signal:signal??AbortSignal.timeout(30_000)});
  }catch{
-  throw new Error('连接 AIBJ 附件接口失败');
+  throw new Error('连接尚达 PCM 附件接口失败');
  }
  if(!response.ok){
   await response.body?.cancel().catch(()=>{});
-  if(response.status===404)throw new Error('AIBJ 附件不存在或暂不可读取');
-  if(response.status===401||response.status===403)throw new Error('AIBJ 附件鉴权或数据范围不匹配');
-  throw new Error(`AIBJ 附件接口返回异常状态（${response.status}）`);
+  if(response.status===404)throw new Error('尚达 PCM 附件不存在或暂不可读取');
+  if(response.status===401||response.status===403)throw new Error('尚达 PCM 附件鉴权或数据范围不匹配');
+  throw new Error(`尚达 PCM 附件接口返回异常状态（${response.status}）`);
  }
 
  const headerDigest=(response.headers.get('x-aibj-attachment-digest')??'').trim().toLowerCase();
  if(!/^[a-f0-9]{64}$/.test(headerDigest)){
   await response.body?.cancel().catch(()=>{});
-  throw new Error('AIBJ 附件响应缺少有效摘要头');
+  throw new Error('尚达 PCM 附件响应缺少有效摘要头');
  }
 
  const declaredLengthRaw=response.headers.get('content-length');
@@ -159,7 +159,7 @@ async function downloadAndVerifyAttachment(
  }
  const contentType=(response.headers.get('content-type')??'').split(';')[0].trim().toLowerCase();
  const reader=response.body?.getReader();
- if(!reader)throw new Error('AIBJ 返回的附件内容为空');
+ if(!reader)throw new Error('尚达 PCM 返回的附件内容为空');
  if(contentType!==att.实际类型){await reader.cancel();throw new Error('附件响应类型与合同快照记录不匹配');}
  const chunks:Uint8Array[]=[];
  let length=0;
@@ -193,7 +193,7 @@ async function downloadAndVerifyAttachment(
 }
 
 /**
- * Reconcile an order against AIBJ 接口003 (e.g., to resolve a sequence gap or verify latest state).
+ * Reconcile an order against 尚达 PCM 接口003 (e.g., to resolve a sequence gap or verify latest state).
  * Preserves existing confirmed execution/effective_quantity and original receipts.
  */
 export async function reconcileOrderFromAibj(
@@ -281,7 +281,7 @@ export async function reconcileOrderFromAibj(
 }
 
 /**
- * Pull and verify all pending/failed attachments for an order from AIBJ 接口004,
+ * Pull and verify all pending/failed attachments for an order from 尚达 PCM 接口004,
  * then recompute orders.warnings (clearing the attachment blocking warning once all snapshot attachments are verified).
  * Never auto-publishes the order.
  */
@@ -304,7 +304,7 @@ export async function syncOrderAttachments(
  const key=(a:Snapshot['附件清单'][number])=>attachmentKey(a.附件编号,a.资料版本,a.分类,a.内容摘要);
  const targets=snapshot.附件清单.filter(a=>!verified.has(key(a)));
  if(targets.length>0&&!config.aibjBaseUrl){
-  fail(503,'尚未配置 AIBJ 接口地址，暂无法拉取附件');
+  fail(503,'尚未配置尚达 PCM 接口地址，暂无法拉取附件');
  }
 
  let verifiedNow=0,failedNow=0;
@@ -378,7 +378,7 @@ export async function syncOrderAttachments(
 }
 
 export async function handleAibjOutboxTask(db:Database,config:Config,task:OutboxTask,signal:AbortSignal){
- if(!config.aibjBaseUrl)throw new Error('尚未配置 AIBJ 接口地址');
+ if(!config.aibjBaseUrl)throw new Error('尚未配置尚达 PCM 接口地址');
  const orderId=typeof task.payload?.orderId==='string'?task.payload.orderId:'';
  if(!orderId)throw new Error('异步任务缺少订单编号');
  if(task.topic==='aibj.fetch_attachments'){
@@ -406,7 +406,7 @@ export function startAibjOutboxWorker(db:Database,config:Config,intervalMs=10_00
      if(result==='empty')break;
     }
    }catch(error){
-    console.error('AIBJ 异步任务轮询异常',safeErrorText(error,'执行失败'));
+    console.error('尚达 PCM 异步任务轮询异常',safeErrorText(error,'执行失败'));
    }finally{
     activeTick=null;
    }

@@ -44,7 +44,7 @@ async function login(page:any,username:string){
 
 test('采购发布、手机分批发货、取消协商与双向确认',async({page,browser})=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
- await login(page,'demo-buyer');await page.goto('/orders/'+id);await page.getByRole('button',{name:'核对并发布'}).click();await expect(page.getByRole('button',{name:'提出订单变更'})).toBeVisible();
+ await login(page,'demo-buyer');await page.goto('/orders/'+id);await page.locator('.purchase-no-field input').fill('PO-WF-'+id.slice(0,8));await page.getByRole('button',{name:'核对并发布'}).click();await expect(page.getByRole('button',{name:'提出订单变更'})).toBeVisible();
  const context=await browser.newContext({viewport:{width:390,height:844}}),supplier=await context.newPage();supplier.on('pageerror',error=>errors.push(error.message));
  await login(supplier,'demo-supplier');await supplier.goto('/orders/'+id);
  const shipDate=supplier.getByRole('textbox',{name:'实际发货日期'});
@@ -75,7 +75,7 @@ test('采购发布、手机分批发货、取消协商与双向确认',async({pa
  await supplier.getByRole('button',{name:'确认以上内容，正式发货'}).click();await expect(supplier.getByText('第1批',{exact:true})).toBeVisible();
  await page.reload();await page.getByRole('button',{name:'申请取消明细'}).click();await page.getByLabel('原因与协商说明').fill('浏览器验证：协商取消20件');await page.getByRole('button',{name:'提交暂停生产与取消申请'}).click();await page.getByLabel('最终取消量').fill('20');await page.getByLabel('继续待交数量').fill('80');await page.getByRole('button',{name:'保存最终方案，等待供应商确认'}).click();
  await supplier.reload();await supplier.getByRole('button',{name:'我已收到通知'}).click();await expect(supplier.getByRole('button',{name:'已确认收到',exact:true})).toBeVisible();await supplier.getByRole('button',{name:'同意以上最终方案'}).click();await expect(supplier.getByText('双方已确认',{exact:true})).toBeVisible();
- await page.reload();await expect(page.locator('.detail-counts').getByText('100',{exact:false})).toBeVisible();expect(errors).toEqual([]);await supplier.screenshot({path:'.local/screenshots/supplier-mobile.png',fullPage:true});await context.close();
+ await page.reload();await expect(page.locator('.order-execution-summary').getByText('100',{exact:false})).toBeVisible();expect(errors).toEqual([]);await supplier.screenshot({path:'.local/screenshots/supplier-mobile.png',fullPage:true});await context.close();
 });
 
 test('桌面和窄屏布局不横向溢出，键盘可操作',async({page})=>{

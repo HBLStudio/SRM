@@ -69,7 +69,7 @@ test('供应商档案保存期间关闭受阻，失败后表单输入仍在',asy
  await page.goto('/suppliers');
  await page.getByRole('button',{name:'建立供应商档案'}).click();
  await page.getByRole('textbox',{name:'供应商名称'}).fill('正在保存的供应商');
- await page.getByRole('textbox',{name:'AIBJ供应商永久编号'}).fill('SOURCE-REVIEW-1');
+ await page.getByRole('textbox',{name:'尚达 PCM 供应商永久编号'}).fill('SOURCE-REVIEW-1');
  const buyer=page.getByRole('combobox',{name:'采购负责人'});
  await buyer.click();await page.getByRole('option',{name:'测试采购'}).click();
  await page.getByRole('button',{name:'保存更改'}).click();
@@ -80,7 +80,7 @@ test('供应商档案保存期间关闭受阻，失败后表单输入仍在',asy
  await expect(page.getByRole('dialog',{name:'建立供应商档案'})).toBeVisible();
  await expect(page.getByRole('textbox',{name:'供应商名称'})).toHaveValue('正在保存的供应商');
  await expect(page.getByRole('alert')).toContainText('供应商档案暂时无法保存');
- await expect(page.getByRole('textbox',{name:'AIBJ供应商永久编号'})).toHaveValue('SOURCE-REVIEW-1');
+ await expect(page.getByRole('textbox',{name:'尚达 PCM 供应商永久编号'})).toHaveValue('SOURCE-REVIEW-1');
 });
 
 test('订单变更提交期间弹窗不能关闭，失败时继续显示原填写',async({page})=>{

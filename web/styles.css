@@ -2,7 +2,7 @@
 
  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
  font-synthesis:none;color:var(--ink);background:var(--page);
- /* 尚达 family palette shared with AIBJ: deep jade primary, champagne-gold accent, warm neutrals. */
+ /* 尚达 family palette shared with 尚达 PCM: deep jade primary, champagne-gold accent, warm neutrals. */
  --accent:#1d6b58;--accent-hover:#165846;--accent-pressed:#114536;--on-accent:#fff;--accent-soft:#eef4f0;--accent-line:#c6d6cc;--accent-ring:#dce9e1;--accent-mid:#86ad9c;--accent-ink:#173d33;--accent-deep:#172a24;--accent-deep-hover:#243f36;
  --gold:#9a7440;--gold-bright:#d9b77a;--gold-soft:#f6efe2;
  --ink:#1f2a26;--muted:#5c6862;--subtle:#7b847f;--line:#e0e1d9;--line-soft:#ecebe5;--line-strong:#c9cdc4;--page:#f3f1ec;--card:#fff;--hover:#f6f5f0;--surface-muted:#f8f7f3;

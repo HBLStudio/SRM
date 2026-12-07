@@ -49,8 +49,8 @@ export async function registerAdmin(app:FastifyInstance,db:Database,config:Confi
    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`internal-role:${b.unionId}`]);
    const existing=(await c.query('SELECT id,role,is_buyer,is_follower,active FROM app_users WHERE union_id=$1 FOR UPDATE',[b.unionId])).rows[0];
    if(await personnelSyncStarted(c)){
-    if(b.role==='buyer')fail(403,'采购员和跟单员请在 AIBJ 维护');
-    if(b.role==='unassigned'&&existing&&(existing.is_buyer||existing.is_follower))fail(403,'采购员和跟单员请在 AIBJ 维护');
+    if(b.role==='buyer')fail(403,'采购员和跟单员请在尚达 PCM 维护');
+    if(b.role==='unassigned'&&existing&&(existing.is_buyer||existing.is_follower))fail(403,'采购员和跟单员请在尚达 PCM 维护');
    }
    if(existing?.role==='superadmin'&&b.role!=='buyer')fail(409,'超级管理员角色不能在此页面调整');
    if(existing?.role==='supplier')fail(409,'此身份已用于供应商账号，不能改为公司内部账号');
@@ -85,7 +85,7 @@ export async function registerAdmin(app:FastifyInstance,db:Database,config:Confi
   const actor=requireSuperAdmin(req);
   await db.transaction(async c=>{
    await requireCurrentActor(c,req,actor.role==='superadmin'?['superadmin']:['admin','superadmin']);
-   if(await personnelSyncStarted(c))fail(403,'采购员和跟单员请在 AIBJ 维护');
+   if(await personnelSyncStarted(c))fail(403,'采购员和跟单员请在尚达 PCM 维护');
    const target=(await c.query('SELECT id,role,is_buyer,display_name FROM app_users WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];
    if(!target||(target.role!=='buyer'&&!target.is_buyer))fail(404,'采购员不存在或已移除');
    await requireHandover(c,target.id);
@@ -141,7 +141,7 @@ export async function registerAdmin(app:FastifyInstance,db:Database,config:Confi
   await db.transaction(async c=>{
    await requireCurrentActor(c,req,actor.role==='superadmin'?['superadmin']:['admin','superadmin']);
    const target=(await c.query('SELECT id,role,supplier_id,display_name FROM app_users WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];if(!target)fail(404,'账号不存在');
-   if((target.role==='buyer'||target.role==='follower')&&await personnelSyncStarted(c))fail(403,'采购员和跟单员请在 AIBJ 维护');
+   if((target.role==='buyer'||target.role==='follower')&&await personnelSyncStarted(c))fail(403,'采购员和跟单员请在尚达 PCM 维护');
    if(target.role==='superadmin')fail(403,'超级管理员账号不能在此页面停用');
    if(actor.role==='admin'&&target.role!=='supplier')fail(403,'只有超级管理员可以停用公司内部人员');
    if(target.role!=='supplier'&&!b.active)await requireHandover(c,target.id);
@@ -165,7 +165,7 @@ export async function registerAdmin(app:FastifyInstance,db:Database,config:Confi
  });
  app.post('/api/suppliers',async req=>{
   const actor=requireAdmin(req);const b=createSupplierPayloadSchema.parse(req.body);
-  if(isUnmappedSupplierCode(b.sourceId))fail(400,'不能使用未映射临时编号（UNMAPPED:）建立供应商档案，请先在 AIBJ 核定正式编号');
+  if(isUnmappedSupplierCode(b.sourceId))fail(400,'不能使用未映射临时编号（UNMAPPED:）建立供应商档案，请先在尚达 PCM 核定正式编号');
   const idemKey=readIdempotencyKey(req);
   const pre=(await db.query('SELECT union_id FROM app_users WHERE id=$1',[b.buyerId])).rows[0];
   const employees=await lookupEmployees(pre?.union_id?[pre.union_id]:[],true);

@@ -95,7 +95,7 @@ export async function readPurchaseNoBackfillWorkbook(encoded:string):Promise<{sh
   }
   await workbook.xlsx.load(Uint8Array.from(bytes).buffer);
  }catch{
-  fail(400,'无法打开此 Excel 文件，或工作簿内容过大，请上传 AIBJ 导出的原始 .xlsx 合同文件');
+  fail(400,'无法打开此 Excel 文件，或工作簿内容过大，请上传尚达 PCM 导出的原始 .xlsx 合同文件');
  }
 
  const parsedRows:ParsedBackfillRow[]=[];
@@ -181,7 +181,7 @@ export async function readPurchaseNoBackfillWorkbook(encoded:string):Promise<{sh
  }
 
  if(!sawMatchHeader){
-  fail(400,`未识别到「${PURCHASE_NO_BACKFILL_MATCH_HEADER}」列，请上传新版 AIBJ 导出的供应商合同 Excel 文件`);
+  fail(400,`未识别到「${PURCHASE_NO_BACKFILL_MATCH_HEADER}」列，请上传新版尚达 PCM 导出的供应商合同 Excel 文件`);
  }
  if(!parsedRows.length){
   fail(400,'文件中没有可识别的合同订单行');
@@ -278,7 +278,7 @@ export async function reviewPurchaseNoBackfill(
   }
 
   if(!order){
-   if(!errors.some(e=>e.includes('多个相同')))errors.push('未在 SRM 中找到对应 AIBJ 订单，请确认该合同已推送到达');
+   if(!errors.some(e=>e.includes('多个相同')))errors.push('未在 SRM 中找到对应尚达 PCM 订单，请确认该合同已推送到达');
    return {parsed,order:null,status:'error',reason:'',errors};
   }
 

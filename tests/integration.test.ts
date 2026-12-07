@@ -40,11 +40,11 @@ test('飞书遗留合同导出时间警告不阻断发布且对内部持续可�
  const o1=(await f.db.query("SELECT id FROM orders WHERE source_id='contract-1'")).rows[0].id;
  const before=await f.app.inject({url:`/api/orders/${o1}`,headers:headers(buyer)});
  assert.deepEqual(before.json().warnings,[]);
- assert.deepEqual(before.json().sourceNotices,[legacyWarn,'采购批次号缺失，待 AIBJ 核对']);
+ assert.deepEqual(before.json().sourceNotices,[legacyWarn,'采购批次号缺失，待尚达 PCM 核对']);
  const pub1=await f.app.inject({method:'POST',url:`/api/orders/${o1}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-INTEGRATION-001'}});
  assert.equal(pub1.statusCode,200,pub1.body);
  const afterInternal=await f.app.inject({url:`/api/orders/${o1}`,headers:headers(buyer)});
- assert.deepEqual(afterInternal.json().sourceNotices,[legacyWarn,'采购批次号缺失，待 AIBJ 核对']);
+ assert.deepEqual(afterInternal.json().sourceNotices,[legacyWarn,'采购批次号缺失，待尚达 PCM 核对']);
  const afterSupplier=await f.app.inject({url:`/api/orders/${o1}`,headers:headers(supplier)});
  assert.equal(afterSupplier.statusCode,200);
  assert.equal('sourceNotices' in afterSupplier.json(),false);

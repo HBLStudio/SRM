@@ -130,7 +130,8 @@ test('共用顶栏不再提供搜索，采购与供应商仍可在订单表格�
   await expect(page.locator('.order-row')).toHaveCount(2);
   await page.getByRole('searchbox',{name:'搜索订单',exact:true}).fill('HELP-SKU');
   await expect(page.locator('.order-row')).toHaveCount(1);
-  await expect(page.locator('.order-row').first()).toContainText('PO-HELP-1');
+ await expect(page.locator('.order-row').first()).toContainText('待填写');
+ await expect(page.locator('.order-row').first()).toContainText('HELP-SKU');
  }
 });
 
@@ -208,10 +209,10 @@ test('帮助与订单并排且不阻止筛选，任务说明可展开并用Esc�
  await expect(panel).toContainText('发布前待核对');
  const main=await page.locator('#main').boundingBox(),help=await panel.boundingBox();
  expect(main!.x+main!.width).toBeLessThanOrEqual(help!.x);
- await page.getByRole('button',{name:'待核对',exact:true}).click();
- await expect(page.getByRole('button',{name:'待核对',exact:true})).toHaveAttribute('aria-pressed','true');
+ await page.getByLabel('订单筛选').getByRole('button',{name:/^待核对/}).click();
+ await expect(page.getByLabel('订单筛选').getByRole('button',{name:/^待核对/})).toHaveAttribute('aria-pressed','true');
  await expect(panel).toBeVisible();
- await page.getByRole('button',{name:'全部',exact:true}).click();
+ await page.getByLabel('订单筛选').getByRole('button',{name:/^全部/}).click();
  await expect(page.locator('.order-row')).toHaveCount(1);
  await page.screenshot({path:'.local/screenshots/help-panel-1440.png'});
  await page.keyboard.press('Escape');
@@ -272,7 +273,7 @@ test('供应商无待回复时给出准确空状态及我的订单入口，筛�
  await page.getByRole('button',{name:'清空筛选条件',exact:true}).click();
  await expect(page.getByText('暂无待回复事项',{exact:true})).toBeVisible();
  await page.route('**/api/orders?**',route=>route.fulfill({json:[]}));
- await page.getByRole('button',{name:'刷新',exact:true}).click();
+ await page.reload();
  await expect(page.getByText('暂无待回复事项',{exact:true})).toBeVisible();
 });
 
@@ -300,7 +301,7 @@ test('内部人员帮助说明采购员和跟单员由 AIBJ 同步',async({page}
  await page.getByRole('button',{name:'帮助',exact:true}).click();
  const help=page.getByRole('complementary',{name:'页面帮助',exact:true});
  await help.getByRole('button',{name:'采购员和跟单员从哪里来'}).click();
- await expect(help).toContainText('在 AIBJ 维护人员角色');
+ await expect(help).toContainText('在尚达 PCM 维护人员角色');
  await expect(help.getByRole('button',{name:'如何核对并发布订单'})).toHaveCount(0);
 });
 

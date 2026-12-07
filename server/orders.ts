@@ -34,12 +34,12 @@ function sourceAdoptionBlockers(order:any,verified:ReadonlySet<string>){
  const snapshot:Snapshot=order.source_snapshot;
  const identity:string[]=[];
  if(!order.supplier_active||order.supplier_code!==snapshot.供应商永久编号)identity.push('请先关联来源对应的有效供应商档案');
- if(!order.buyer_enabled||!order.buyer_union_id||order.buyer_union_id!==snapshot.采购员飞书统一身份)identity.push('采购负责人与 AIBJ 来源身份待核对');
+ if(!order.buyer_enabled||!order.buyer_union_id||order.buyer_union_id!==snapshot.采购员飞书统一身份)identity.push('采购负责人与尚达 PCM 来源身份待核对');
  if(snapshot.来源状态!=='已下发'||order.production_state!=='normal')identity.push('当前订单状态不允许采纳来源资料');
  const unverified=(file:Snapshot['附件清单'][number])=>!verified.has(attachmentKey(file.附件编号,file.资料版本,file.分类,file.内容摘要));
  const groupReasons=sourcePictureGroups(snapshot).flatMap(group=>{
   const label=group.label==='产品图'?'产品图片':group.label;
-  if(group.state==='待补')return [`${label}待 AIBJ 补齐外发资料`];
+  if(group.state==='待补')return [`${label}待尚达 PCM 补齐外发资料`];
   return group.files.some(unverified)?[`${label}尚未通过附件校验`]:[];
  });
  if(!groupReasons.length&&Number(order.source_details_accepted_seq)===0&&snapshot.附件清单.some(unverified))groupReasons.push('首版来源附件尚未通过校验');
@@ -58,14 +58,14 @@ function orderPublishBlockers(order:any,verified:ReadonlySet<string>){
  const warnings=sourceWarnings(snapshot,verified);
  const missingPictures=snapshot.图片栏状态?sourcePictureGroups(snapshot).filter(group=>group.state==='待补'):[];
  if(missingPictures.length){
-  const message=`${missingPictures.map(group=>group.label==='产品图'?'产品图片':group.label).join('、')}待 AIBJ 补齐外发资料`;
+  const message=`${missingPictures.map(group=>group.label==='产品图'?'产品图片':group.label).join('、')}待尚达 PCM 补齐外发资料`;
   const position=warnings.indexOf('附件待拉取核验，暂不可发布');
   if(position>=0)warnings[position]=message;
   else warnings.push(message);
  }
  if(order.source_conflict)warnings.push('来源与当前协作资料有差异，请核对来源');
  if(Number(order.source_details_accepted_seq)<Number(order.source_seq))warnings.push('来源版本待核对，请先核对订单类型与图片');
- if(order.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口，请向 AIBJ 补查来源');
+ if(order.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口，请向尚达 PCM 补查来源');
  if(!order.buyer_active||order.buyer_union_id!==order.source_buyer_union_id)warnings.push('采购负责人身份待核对');
  return [...new Set(warnings)];
 }
@@ -78,7 +78,7 @@ function orderWorkflow(order:any,user:User,verified:ReadonlySet<string>){
  const sourceAdoption=canAdoptSource?{
   sequence:Number(order.source_seq),orderType:fieldText(order.source_snapshot.订单类型),...sourceAdoptionBlockers(order,verified),
  }:undefined;
- const publishBlockers=order.status==='review'?(order.order_source==='manual'||sourceUsable?orderPublishBlockers(order,verified):['来源资料不完整，请向 AIBJ 补查来源']):undefined;
+ const publishBlockers=order.status==='review'?(order.order_source==='manual'||sourceUsable?orderPublishBlockers(order,verified):['来源资料不完整，请向尚达 PCM 补查来源']):undefined;
  return {...(publishBlockers?{publishBlockers}:{}),...(sourceAdoption?{sourceAdoption}:{})};
 }
 
@@ -333,7 +333,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const isManual=o.order_source==='manual';
    if(!isManual){
     const forbiddenKeys=Object.keys(b).filter(k=>k!=='number');
-    if(forbiddenKeys.length)fail(409,'AIBJ 推送订单仅允许在此填写或修改采购单号');
+    if(forbiddenKeys.length)fail(409,'尚达 PCM 推送订单仅允许在此填写或修改采购单号');
    }
    let nextPurchaseNo:string|null=o.purchase_no;
    let nextDisplayNo:string=o.display_no;
@@ -417,7 +417,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const source=o.source_snapshot as Snapshot;
    const latestSourceCode=typeof source?.供应商永久编号==='string'?source.供应商永久编号.trim():'';
    const targetCode=o.status==='review'&&latestSourceCode?latestSourceCode:o.source_supplier_id;
-   if(isUnmappedSupplierCode(targetCode))fail(409,'该订单在 AIBJ 尚未完成正式供应商编号映射，请先在 AIBJ 关联后推送更新');
+   if(isUnmappedSupplierCode(targetCode))fail(409,'该订单在尚达 PCM 尚未完成正式供应商编号映射，请先在尚达 PCM 关联后推送更新');
    const s=(await c.query("SELECT s.*,u.union_id,(u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_active FROM suppliers s LEFT JOIN app_users u ON u.id=s.buyer_id WHERE s.source_id=$1 FOR SHARE OF s",[targetCode])).rows[0];
    if(!s?.active||!s.buyer_active)fail(409,'请先建立对应的有效供应商档案及采购负责人');
    const identityChanged=targetCode!==o.source_supplier_id;
@@ -691,7 +691,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    if(Number(order.source_seq)!==sequence)fail(409,'来源版本已变化，请刷新后重新核对');
    if(Number(order.source_details_accepted_seq)!==Number(order.source_seq))fail(409,'请先核对并采纳本版订单类型与图片');
    if(!order.source_conflict)return {ok:true};
-   if(order.warnings.includes('来源同步序号存在缺口'))fail(409,'来源同步序号存在缺口，请先向 AIBJ 补查来源');
+   if(order.warnings.includes('来源同步序号存在缺口'))fail(409,'来源同步序号存在缺口，请先向尚达 PCM 补查来源');
    const baseline=(await c.query<{snapshot:Snapshot}>(`SELECT v.snapshot FROM orders o JOIN source_versions v ON v.contract_id=o.source_id
     WHERE o.id=$1 ORDER BY (v.received_at=o.created_at) DESC,v.received_at,v.seq LIMIT 1`,[order.id])).rows[0];
    const differences=baseline?sourceConflictDifferences(order.source_snapshot,baseline.snapshot):[];
@@ -705,7 +705,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   const u=requireInternal(req);
   const o=await loadOrder(db,req.params.id,u);
   if(!canManageOrder(u,o))fail(404,'订单不存在或无权查看');
-  if(o.order_source==='manual')fail(409,'自建采购订单无 AIBJ 来源合同可补查');
+  if(o.order_source==='manual')fail(409,'自建采购订单无尚达 PCM 来源合同可补查');
   return reconcileOrderFromAibj(db,config,req.params.id,u.id);
  });
 
@@ -713,7 +713,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   const u=requireInternal(req);
   const o=await loadOrder(db,req.params.id,u);
   if(!canManageOrder(u,o))fail(404,'订单不存在或无权查看');
-  if(o.order_source==='manual')fail(409,'自建采购订单无需向 AIBJ 拉取附件');
+  if(o.order_source==='manual')fail(409,'自建采购订单无需向尚达 PCM 拉取附件');
   return syncOrderAttachments(db,config,req.params.id,u.id);
  });
 

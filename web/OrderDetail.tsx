@@ -177,7 +177,7 @@ export function OrderDetail(){
   setBusy(true);setError('');setReqId('');setNotice('');
   try{
    const res=await api<{fetchedSequence:number;updated:boolean}>(`/orders/${id}/reconcile-source`,'POST',{});
-   setNotice(res.updated?`已向 AIBJ 补查并留档第 ${res.fetchedSequence} 版来源快照`:`已向 AIBJ 核对最新来源（当前第 ${res.fetchedSequence} 版）`);
+   setNotice(res.updated?`已向尚达 PCM 补查并留档第 ${res.fetchedSequence} 版来源快照`:`已向尚达 PCM 核对最新来源（当前第 ${res.fetchedSequence} 版）`);
    invalidateResource('/orders');r.reload();
   }catch(e){setError((e as Error).message);setReqId(e instanceof ApiError?e.requestId:'');}
   finally{setBusy(false);}
@@ -265,7 +265,7 @@ export function OrderDetail(){
    <div className="inset source-differences">
     <div className="source-difference-group">
      <h3>来源版本间实际变化</h3>
-     {o.sourceConflictDifferences?.length?o.sourceConflictDifferences.map(d=><div key={`change-${d.label}`}><strong>{d.label}</strong><span>原来源：{d.previous}</span><span>最新来源：{d.latest}</span></div>):<p className="hint">系统未找到可展示的来源内容变化，请向 AIBJ 补查来源。</p>}
+     {o.sourceConflictDifferences?.length?o.sourceConflictDifferences.map(d=><div key={`change-${d.label}`}><strong>{d.label}</strong><span>原来源：{d.previous}</span><span>最新来源：{d.latest}</span></div>):<p className="hint">系统未找到可展示的来源内容变化，请向尚达 PCM 补查来源。</p>}
     </div>
     <div className="source-difference-group">
      <h3>最新来源与当前执行</h3>
@@ -304,7 +304,7 @@ export function OrderDetail(){
      <div className="section-head">
       <h2>订单资料</h2>
       <div className="button-group">
-       {canManage&&!isManual&&(hasSeqGap||o.sourceConflict||hasAttachmentBlock)&&<button className="button" disabled={busy} onClick={reconcileSource}>向 AIBJ 补查来源</button>}
+       {canManage&&!isManual&&(hasSeqGap||o.sourceConflict||hasAttachmentBlock)&&<button className="button" disabled={busy} onClick={reconcileSource}>向尚达 PCM 补查来源</button>}
        {canManage&&!isManual&&hasPendingAttachments&&<button className="button" disabled={busy} onClick={syncAttachments}>拉取并校验附件</button>}
        {(user.role==='admin'||user.role==='superadmin')&&o.status==='review'&&!isManual&&<button className="button" disabled={busy} onClick={resolve}>重新核对档案关联</button>}
        {canManage&&o.status==='review'&&<button className="button primary" onClick={publish} disabled={busy||!!o.publishBlockers?.length}>核对并发布<PaperPlaneTilt/></button>}
@@ -441,7 +441,7 @@ function ProposalForm({kind,order,done,onBusyChange}:{kind:'amend'|'cancel'|'lin
   </>}
   {kind==='cancel'&&<div className="alert warning">提交后立即记录暂停生产要求；原应交量和已发记录保留，最终取消数量由双方另行确认。</div>}
   {kind==='link'&&<>
-   <p className="hint">重新下单仍在 AIBJ 完成或自建采购单。此处只关联已经推送的新旧订单，需先核实原单最终取消量和新单转交数量。</p>
+   <p className="hint">重新下单仍在尚达 PCM 完成或自建采购单。此处只关联已经推送的新旧订单，需先核实原单最终取消量和新单转交数量。</p>
    <SelectField label="选择已确认取消的原单" name="previousOrderId" required options={(candidates.data??[]).filter(candidate=>candidate.id!==order.id&&candidate.supplierName!==order.supplierName).map(candidate=>({value:candidate.id,label:`${candidate.number} · ${candidate.supplierName} · ${candidate.sku}`}))} unavailable={candidates.loading?'正在读取原单…':candidates.error?'读取订单失败，请稍后重试。':undefined}/>
   </>}
   <label>{kind==='link'?'核实转交数量与关联说明':'原因与协商说明'}<textarea name="reason" placeholder={kind==='link'?'请说明原单取消结果、核实转交的数量':'请写清此次调整的原因'} required maxLength={1000}/></label>

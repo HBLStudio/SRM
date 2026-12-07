@@ -171,7 +171,7 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
  useEffect(()=>{setSelectedIds([]);},[search,searchScope,filter,supplierFilter,categoryFilter,orderTypeFilter,contractTypeFilter,rawFilters,filterLogic,sort,selectionPage,pageSize]);
  useEffect(()=>{try{localStorage.setItem(rowHeightKey,JSON.stringify(rowHeights));}catch{}},[rowHeightKey,rowHeights]);
  useEffect(()=>{try{localStorage.setItem(columnWidthKey,JSON.stringify(columnWidths));}catch{}},[columnWidthKey,columnWidths]);
- const emptyContent=hasConditions?<><span>{replies?'没有符合条件的待回复事项':'没有符合条件的订单'}</span><span className="empty-action"><button className="button" onClick={()=>applyConditions({})}>清空筛选条件</button></span></>:replies?<><span>暂无待回复事项</span><span className="empty-action"><Link className="button" to="/orders">查看我的订单<ArrowRight size={16}/></Link></span></>:supplier?'暂无订单。收到采购发布的订单后，会显示在这里。':'暂无采购订单。可打开「菜单」新建采购订单，或等待 AIBJ 推送。';
+ const emptyContent=hasConditions?<><span>{replies?'没有符合条件的待回复事项':'没有符合条件的订单'}</span><span className="empty-action"><button className="button" onClick={()=>applyConditions({})}>清空筛选条件</button></span></>:replies?<><span>暂无待回复事项</span><span className="empty-action"><Link className="button" to="/orders">查看我的订单<ArrowRight size={16}/></Link></span></>:supplier?'暂无订单。收到采购发布的订单后，会显示在这里。':'暂无采购订单。可打开「菜单」新建采购订单，或等待尚达 PCM 推送。';
  const statusCounts:Record<string,number|undefined>={
   '全部':summary.data?.metrics.total,
   '待核对':summary.data?.metrics.review,

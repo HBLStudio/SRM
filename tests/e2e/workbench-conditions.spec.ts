@@ -12,7 +12,7 @@ const workbenches=[
  {path:'/people',section:'采购员名单',field:'账号状态',choice:'已停用',sortField:'姓名',remaining:'人员-停用'},
  {path:'/people',section:'跟单员名单',field:'账号状态',choice:'已停用',sortField:'姓名',remaining:'人员-停用'},
  {path:'/people',section:'公司管理员权限',field:'账号状态',choice:'已停用',sortField:'姓名',remaining:'人员-停用'},
- {path:'/records',section:'AIBJ 推送接入',role:'tabpanel' as const,field:'接收时状态',choice:'待业务核对',parameter:'status',sortField:'接收时间',sortValue:'received_asc'},
+ {path:'/records',section:'尚达 PCM 推送接入',role:'tabpanel' as const,field:'接收时状态',choice:'待业务核对',parameter:'status',sortField:'接收时间',sortValue:'received_asc'},
  {path:'/records?tab=audit',section:'操作日志',role:'tabpanel' as const,field:'操作事项',parameter:'action',sortField:'操作时间',sortValue:'created_asc'},
 ];
 

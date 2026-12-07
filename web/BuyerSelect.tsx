@@ -40,12 +40,12 @@ export function BuyerSelect({
    unavailable={blocked?'请先选择所属供应商。':r.loading?'正在核实采购员…':r.error?'通讯录读取失败，请重试。':!options.length?'暂无符合条件的采购员。':undefined}
    describedBy="buyer-help"
   />
-  <p className="hint" id="buyer-help">只可选择从 AIBJ 同步、已启用且仍在职的采购员。{assignedBuyer?`该供应商当前采购员为${assignedBuyer.name||assignedBuyerName}。如需更换，请先在供应商管理页面交接负责人。`:'采购员使用飞书登录，一个采购员可负责多家供应商。'}</p>
+  <p className="hint" id="buyer-help">只可选择从尚达 PCM 同步、已启用且仍在职的采购员。{assignedBuyer?`该供应商当前采购员为${assignedBuyer.name||assignedBuyerName}。如需更换，请先在供应商管理页面交接负责人。`:'采购员使用飞书登录，一个采购员可负责多家供应商。'}</p>
   {needsAssignment&&<p className="hint">原采购负责人已不在有效采购员名单中，请重新指定；保存账号时一并更新该供应商的采购负责人。</p>}
   {r.error?(
    <div><Feedback error={r.error} requestId={r.errorRequestId}/><button className="text-button" type="button" onClick={r.reload}>重新读取负责人</button></div>
   ):!blocked&&!r.loading&&!options.length&&(
-   <div className="alert warning"><div><p>暂无可选采购负责人</p><p>{user.role==='superadmin'?<Link className="text-button" to="/people">查看同步名单</Link>:'请在 AIBJ 核对采购员角色和账号状态。'}</p></div></div>
+   <div className="alert warning"><div><p>暂无可选采购负责人</p><p>{user.role==='superadmin'?<Link className="text-button" to="/people">查看同步名单</Link>:'请在尚达 PCM 核对采购员角色和账号状态。'}</p></div></div>
   )}
  </>;
 }

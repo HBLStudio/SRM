@@ -62,7 +62,7 @@ export function PurchaserManagement({users,suppliers,suppliersUnavailable,follow
     {id:'status',label:'账号状态',type:'select',render:person=><Badge tone={person.active?'green':'amber'}>{person.active?'已启用':'已停用'}</Badge>},
     {id:'login',label:'登录方式',type:'text',render:()=> '飞书登录'},
    ]}
-   overview={<><h2>{title}名单</h2><span className="filter-hint">在 AIBJ 维护，自动同步至 SRM</span></>}
+   overview={<><h2>{title}名单</h2><span className="filter-hint">在尚达 PCM 维护，自动同步至 SRM</span></>}
    filters={list.conditions}
    search={<WorkbenchSearch input={{'aria-label':`查找${title}`,value:list.search,onChange:event=>list.setSearch(event.target.value),placeholder:'输入姓名'}} clear={list.search?()=>list.setSearch(''):undefined}/>}
    empty={<Empty>{list.hasFilter?`没有符合条件的${title}。`:`暂无${title}。`}</Empty>}/>;

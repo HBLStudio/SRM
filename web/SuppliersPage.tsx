@@ -141,7 +141,7 @@ export function SuppliersPage(){
     onBusyChange={setModalBusy}
     done={()=>{setModal(null);reloadAll();}}
    >
-    {modal==='new'&&<><label>供应商名称<input name="name" required maxLength={100}/></label><label>AIBJ供应商永久编号<input name="sourceId" required maxLength={200}/></label><p className="hint">由两系统交接资料提供，不能使用名称代替永久编号。</p></>}
+    {modal==='new'&&<><label>供应商名称<input name="name" required maxLength={100}/></label><label>尚达 PCM 供应商永久编号<input name="sourceId" required maxLength={200}/></label><p className="hint">由两系统交接资料提供，不能使用名称代替永久编号。</p></>}
     <BuyerSelect/>
     {modal==='new'?(
      <><label>货期（天，选填）<input name="leadDays" type="number" min={0} max={3650} placeholder="如 15（下发订单时自动算最晚交期）"/></label><label>联系人<input name="contactName" maxLength={100}/></label><label>联系电话<input name="phone" maxLength={100}/></label></>

@@ -187,7 +187,7 @@ test('采购单号只允许同一已知采购批次共用，其他批次与缺�
   const legacyDetail=await f.app.inject({url:`/api/orders/${legacy}`,headers:buyerHeaders});
   assert.equal(legacyDetail.statusCode,200,legacyDetail.body);
   assert.equal(legacyDetail.json().sourceBatchNo,null);
-  assert.ok(legacyDetail.json().sourceNotices.includes('采购批次号缺失，待 AIBJ 核对'));
+  assert.ok(legacyDetail.json().sourceNotices.includes('采购批次号缺失，待尚达 PCM 核对'));
   const legacyPublish=await f.app.inject({method:'POST',url:`/api/orders/${legacy}/publish`,headers:buyerHeaders,payload:{}});
   assert.equal(legacyPublish.statusCode,200,legacyPublish.body);
  }finally{

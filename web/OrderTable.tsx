@@ -540,7 +540,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    case 'category':return category?<SelectTag value={category}/>:null;
    case 'orderType':{
     if(o.orderType?.trim())return <SelectTag value={o.orderType}/>;
-    if(o.pendingOrderType)return <span className="order-type-pending"><SelectTag value={o.pendingOrderType}/><span title="AIBJ 来源值。筛选、排序和导出使用已采纳的订单类型。">待采纳</span></span>;
+    if(o.pendingOrderType)return <span className="order-type-pending"><SelectTag value={o.pendingOrderType}/><span title="尚达 PCM 来源值。筛选、排序和导出使用已采纳的订单类型。">待采纳</span></span>;
     return null;
    }
    case 'supplier':return o.supplierName?<span className="wb-text-clamp">{o.supplierName}</span>:null;

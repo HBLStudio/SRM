@@ -45,7 +45,7 @@ test('建立供应商时未选采购负责人会阻止保存并聚焦负责人�
  await page.goto('/suppliers');
  await page.getByRole('button',{name:'建立供应商档案'}).click();
  await page.getByLabel('供应商名称').fill('新供应商');
- await page.getByLabel('AIBJ供应商永久编号').fill('supplier-source-01');
+ await page.getByLabel('尚达 PCM 供应商永久编号').fill('supplier-source-01');
  await page.getByRole('button',{name:'保存更改',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('请先选择必填项');
  await expect(page.getByRole('combobox',{name:'采购负责人'})).toBeFocused();

@@ -16,7 +16,10 @@ test.beforeEach(async({page})=>{
 for(const entry of ['建立供应商档案','交接负责人','分配供应商账号']){
  test(`${entry}的采购员候选与选中结果均显示飞书头像`,async({page})=>{
   await page.goto('/suppliers');
-  await page.getByRole('button',{name:entry,exact:true}).click();
+  if(entry==='交接负责人'){
+   await page.getByRole('heading',{name:supplier.name,exact:true}).click({button:'right'});
+   await page.getByRole('menuitem',{name:'交接负责人',exact:true}).click();
+  }else await page.getByRole('button',{name:entry,exact:true}).click();
   const dialog=page.getByRole('dialog');
   if(entry==='分配供应商账号'){
    const suppliers=dialog.getByRole('combobox',{name:'所属供应商'});

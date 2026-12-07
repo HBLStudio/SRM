@@ -180,7 +180,7 @@ for(const width of [1697,320])test.describe(`${width} 像素采购订单`,()=>{
   await expect(page.getByRole('menuitem',{name:'核对并采纳来源资料'})).toHaveAttribute('href',/#order-source-adoption$/);
   await page.getByRole('menuitem',{name:'下发订单',exact:true}).click();
   const single=page.getByRole('dialog',{name:'确认下发给供应商'});
-  await expect(single).toContainText('产品图片、最终确认图片待 AIBJ 补齐外发资料');
+  await expect(single).toContainText('产品图片、最终确认图片待尚达 PCM 补齐外发资料');
   await expect(single.getByRole('button',{name:'确认下发',exact:true})).toBeDisabled();
   await single.getByRole('button',{name:'取消',exact:true}).click();
   const chooseAll=async()=>{for(const box of await rows.getByRole('checkbox').all())await box.check();};
@@ -188,7 +188,7 @@ for(const width of [1697,320])test.describe(`${width} 像素采购订单`,()=>{
   await chooseAll();
   await openBatch(/^批量采纳来源资料/);
   const adoption=page.getByRole('dialog',{name:'批量采纳来源资料'});
-  await expect(adoption).toContainText('产品图片待 AIBJ 补齐外发资料');
+  await expect(adoption).toContainText('产品图片待尚达 PCM 补齐外发资料');
   await expect(adoption).toContainText('已选 3 笔，可办理 2 笔，跳过 1 笔');
   expect(writes).toBe(0);
   await page.screenshot({path:testInfo.outputPath('批量采纳.png')});

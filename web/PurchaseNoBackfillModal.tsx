@@ -197,8 +197,8 @@ export function PurchaseNoBackfillModal({onClose,onCompleted}:{onClose:()=>void;
   <div className="order-import-card backfill-info-card">
    <FileXls className="order-import-file-icon" size={28} aria-hidden="true"/>
    <div>
-    <strong>直接上传从 AIBJ 导出并填好采购单号的合同 Excel</strong>
-    <p>系统按表内隐藏的「匹配码」列逐行精准匹配 SRM 中的 AIBJ 订单，支持一次解析多供应商、多工作表文件。</p>
+    <strong>直接上传从尚达 PCM 导出并填好采购单号的合同 Excel</strong>
+    <p>系统按表内隐藏的「匹配码」列逐行精准匹配 SRM 中的尚达 PCM 订单，支持一次解析多供应商、多工作表文件。</p>
    </div>
   </div>
   <div className="order-import-upload">
@@ -234,7 +234,7 @@ export function PurchaseNoBackfillModal({onClose,onCompleted}:{onClose:()=>void;
      <button type="button" className="order-import-dropzone-trigger" disabled={locked} onClick={()=>fileInput.current?.click()}>
       <span className="order-import-dropzone-icon" aria-hidden="true"><UploadSimple size={22}/></span>
       <strong>{dragging?'松开鼠标即可上传 Excel 文件':'点击选择文件，或拖拽 / Ctrl+V 粘贴到此处'}</strong>
-      <small>支持 .xlsx 格式 · 20 MB 以内 · 保留 AIBJ 导出的隐藏「匹配码」列</small>
+      <small>支持 .xlsx 格式 · 20 MB 以内 · 保留尚达 PCM 导出的隐藏「匹配码」列</small>
      </button>
     )}
    </div>
@@ -275,6 +275,6 @@ export function PurchaseNoBackfillModal({onClose,onCompleted}:{onClose:()=>void;
     </li>)}
    </ol>
   </section>}
-  <p className="hint">仅回填「待核对」状态的 AIBJ 订单，不修改已下发订单；未填写采购单号的行会自动跳过。</p>
+  <p className="hint">仅回填「待核对」状态的尚达 PCM 订单，不修改已下发订单；未填写采购单号的行会自动跳过。</p>
  </Modal>;
 }

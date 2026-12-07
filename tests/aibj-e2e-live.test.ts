@@ -226,7 +226,7 @@ test('签名推送保留批次分组，历史缺号可补齐，重复、空值�
   await push(batchEvent('batch-contract-legacy',1));
   const initialOrders=await listBatches();
   assert.deepEqual(initialOrders.map(order=>order.sourceBatchNo),[firstBatch,firstBatch,null]);
-  assert.ok(initialOrders[2].sourceNotices.includes('采购批次号缺失，待 AIBJ 核对'));
+  assert.ok(initialOrders[2].sourceNotices.includes('采购批次号缺失，待尚达 PCM 核对'));
 
   const recovery=batchEvent('batch-contract-legacy',2,firstBatch);
   recovery.事件类型='历史补推';
@@ -240,7 +240,7 @@ test('签名推送保留批次分组，历史缺号可补齐，重复、空值�
   const finalOrders=await listBatches();
   assert.deepEqual(finalOrders.map(order=>order.sourceBatchNo),[firstBatch,firstBatch,nextBatch]);
   assert.equal(finalOrders.find(order=>order.sourceNumber==='batch-contract-first')?.sourceBatchNo,nextBatch);
-  assert.ok(finalOrders.every(order=>!order.sourceNotices.includes('采购批次号缺失，待 AIBJ 核对')));
+  assert.ok(finalOrders.every(order=>!order.sourceNotices.includes('采购批次号缺失，待尚达 PCM 核对')));
 
   const batchResponse=await fetch(`${baseUrl}/api/orders/batches/${firstBatch}`,{headers:headers(buyer)});
   assert.equal(batchResponse.status,200);

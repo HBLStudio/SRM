@@ -24,7 +24,7 @@ for(const width of [1440,320]){
   await expect(page.getByRole('button',{name:'添加采购员',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'配置系统管理员',exact:true})).toBeVisible();
   await followers.getByRole('searchbox',{name:'查找跟单员'}).fill('不存在');
-  await expect(followers.getByText('没有找到符合姓名的跟单员。')).toBeVisible();
+  await expect(followers.getByText('没有符合条件的跟单员。')).toBeVisible();
   await page.route('**/api/admin/users',route=>route.fulfill({json:[buyer,{...follower,display_name:'更新跟单'}]}));
   await page.reload();
   await expect(followers.getByRole('heading',{name:'更新跟单',exact:true})).toBeVisible();

@@ -316,7 +316,7 @@ test('采购表头按字段类型显示图标，悬停说明、整列选择与�
  await expect(tooltip).toContainText('不由系统生成');
  await expect(tooltip.locator('dt')).toHaveText(['字段含义','谁可编辑','可编辑状态']);
  await expect(tooltip).toContainText('本单采购负责人');
- await expect(tooltip).toContainText('自建和 AIBJ 来源订单均可填写');
+ await expect(tooltip).toContainText('自建和尚达 PCM 来源订单均可填写');
  await expect(tooltip).toBeInViewport({ratio:1});
  await page.screenshot({path:testInfo.outputPath('desktop-field-help.png')});
  await page.keyboard.press('Escape');
@@ -1023,6 +1023,7 @@ test('采购表格支持编辑即输入、单元格拖拽下拉填充及Ctrl+D',
   {id:'fill-4',number:'PO-FILL-4',purchaseNo:'PO-FILL-4',orderSource:'manual',category:'银',orderType:'大货',supplierName:'军盛饰品',buyerName:'测试采购',sku:'SKU-4',unit:'件',effectiveQuantity:'5',shippedQuantity:'0',remainingQuantity:'5',status:'published',productionState:'normal',updatedAt:'2026-11-30T02:00:00.000Z'}
  ];
  await page.route('**/api/orders?**',route=>route.fulfill({json:{items:orders,total:4,page:1,pageSize:20}}));
+ await page.route('**/api/orders/purchase-number/fill',route=>route.fulfill({status:409,json:{message:'采购单号 PO-FILL-1 已存在，不能重复填充'}}));
  await page.route('**/api/orders/fill-*',async route=>{
   if(route.request().method()==='PATCH'){
    const id=new URL(route.request().url()).pathname.split('/').at(-1)!;
@@ -1121,7 +1122,8 @@ test('采购表格支持编辑即输入、单元格拖拽下拉填充及Ctrl+D',
  await page.keyboard.press('Escape');
  const targetNumber=page.locator('td[data-row-id="fill-2"][data-column-id="number"]');
  await targetNumber.focus();await page.keyboard.press('Control+d');
- await expect(page.getByRole('status').filter({hasText:'采购单号只可向同一供应商的待核对订单填充'})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'已填充 0 笔订单'})).toContainText('1 笔未写入');
+ await expect(page.getByRole('status')).toContainText('采购单号 PO-FILL-1');
  const requirements=page.locator('td[data-row-id="fill-1"][data-column-id="requirements"]');
  await requirements.focus();await page.keyboard.press('F2');
  const requirementsInput=requirements.getByRole('textbox');

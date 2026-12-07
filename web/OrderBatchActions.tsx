@@ -17,7 +17,7 @@ function prepare(order:WorkflowOrder,kind:OrderBatchKind,typeOnly:boolean):Entry
   return {order,reason,sequence:order.sourceSequence};
  }
  const source=order.sourceAdoption;
- if(!source)return {order,reason:order.orderSource==='manual'?'采购自建订单没有 AIBJ 来源版本':'暂无待采纳的来源资料'};
+ if(!source)return {order,reason:order.orderSource==='manual'?'采购自建订单没有尚达 PCM 来源版本':'暂无待采纳的来源资料'};
  return {order,reason:(typeOnly?source.typeOnly:source.all).join('；'),sequence:source.sequence};
 }
 
@@ -66,7 +66,7 @@ export function OrderBatchActions({kind,orders,onClose,onCompleted}:{kind:OrderB
    <label><input type="radio" name="source-adoption-scope" checked={!typeOnly} onChange={()=>setTypeOnly(false)}/>订单类型与图片</label>
    <label><input type="radio" name="source-adoption-scope" checked={typeOnly} onChange={()=>setTypeOnly(true)}/>仅采纳订单类型</label>
   </fieldset>}
-  {kind==='adopt'&&typeOnly&&<p className="hint">图片继续待核对，缺少的外发资料仍需由 AIBJ 补齐。</p>}
+  {kind==='adopt'&&typeOnly&&<p className="hint">图片继续待核对，缺少的外发资料仍需由尚达 PCM 补齐。</p>}
   {kind==='publish'&&!outcomes&&<p className="hint">下发使用每笔已填写的采购单号。下发后，对应供应商即可查看订单。</p>}
   <p role="status">{outcomes?`成功 ${completed} 笔，未完成 ${outcomes.length-completed} 笔，跳过 ${entries.length-ready.length} 笔。`:`已选 ${entries.length} 笔，可办理 ${ready.length} 笔，跳过 ${entries.length-ready.length} 笔。`}</p>
   <ul className="order-batch-entries" aria-label="所选订单">

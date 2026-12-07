@@ -89,7 +89,7 @@ export function isInformationalSourceWarning(warning:string):boolean{
 }
 export function sourceNotices(s:Snapshot,sourceBatchNo:string|null):string[]{
  const notices=s.来源核对警告.filter(isInformationalSourceWarning);
- if(!sourceBatchNo)notices.push('采购批次号缺失，待 AIBJ 核对');
+ if(!sourceBatchNo)notices.push('采购批次号缺失，待尚达 PCM 核对');
  return [...new Set(notices)];
 }
 export function sourceWarnings(s:Snapshot,verifiedAttachmentKeys?:ReadonlySet<string>) {

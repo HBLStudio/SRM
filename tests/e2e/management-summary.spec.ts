@@ -32,7 +32,7 @@ test('供应商管理、内部人员权限和系统记录在标题旁显示真�
  await expect(page.getByText('正式业务资料',{exact:true})).toHaveCount(0);
 
  await page.goto('/people');
- await expect(page.locator('.page-status')).toHaveText('采购员 1 人 · 管理员与其余内部记录 1 人');
+ await expect(page.locator('.page-status')).toHaveText('采购员 1 人 · 跟单员 0 人 · 管理员 1 人');
 
  await page.goto('/records');
  await expect(page.locator('.page-status')).toHaveText('共 1 条 · 当前载入 1 条');
@@ -86,7 +86,7 @@ test('首次读取账号失败时提示重试，不显示零个账号',async({pa
 
 test('系统记录合并接入与操作日志页签，操作日志标明范围和详情并支持空状态',async({page})=>{
  await page.goto('/records');
- await expect(page.getByRole('tab',{name:'AIBJ 推送接入'})).toHaveAttribute('aria-selected','true');
+ await expect(page.getByRole('tab',{name:'尚达 PCM 推送接入'})).toHaveAttribute('aria-selected','true');
  await expect(page.getByRole('link',{name:'推送单据一'})).toBeVisible();
  await page.getByRole('tab',{name:'操作日志'}).click();
  await expect(page.getByRole('tab',{name:'操作日志'})).toHaveAttribute('aria-selected','true');
@@ -229,7 +229,7 @@ test('接入与日志读取服务端分页总数，页签切换重置页码和�
  await page.getByRole('searchbox',{name:'搜索操作日志',exact:true}).fill('页外操作');
  await expect(page.locator('.audit-entry')).toHaveCount(1);
  await expect(page.locator('.page-status')).toHaveText('共 1 条 · 当前载入 1 条');
- await page.getByRole('tab',{name:'AIBJ 推送接入',exact:true}).click();
+ await page.getByRole('tab',{name:'尚达 PCM 推送接入',exact:true}).click();
  await expect(page.getByRole('searchbox',{name:'搜索接入记录',exact:true})).toHaveValue('');
  await expect(page).not.toHaveURL(/q=/);
  await expect(page.locator('.page-status')).toHaveText('共 21 条 · 当前载入 20 条');
@@ -298,6 +298,8 @@ test('系统记录工作台支持真实拖选、列宽行高保存和窄屏列�
 });
 
 test('五个共用工作台在桌面和窄屏均可打开字段配置',async({page},info)=>{
+ await page.route('**/api/auth/me',route=>route.fulfill({json:administrator}));
+ await page.route('**/api/integration-events**',route=>route.fulfill({json:{items:[],total:0,page:1,pageSize:20}}));
  await page.route('**/api/orders/summary',route=>route.fulfill({json:{supplierNames:['合作中供应商']}}));
  await page.route('**/api/changes?**',route=>route.fulfill({json:[{id:'change-1',orderId:'order-1',orderNumber:'采购单一',sku:'SKU-1',supplierName:'合作中供应商',buyerName:'测试采购',actorName:'测试采购',reason:'协商调整交期',kind:'amend',status:'pending',proposed:{quantity:'1'},unit:'件',createdAt:'2026-12-04T01:00:00.000Z'}]}));
  await page.route('**/api/shipments?**',route=>route.fulfill({json:[{id:'shipment-1',orderId:'order-1',orderNumber:'采购单一',sku:'SKU-1',supplierName:'合作中供应商',actorName:'测试文员',unit:'件',quantity:'2',orderEffectiveQuantity:'10',orderShippedQuantity:'2',batchNo:1,shippedOn:'2026-12-04',createdAt:'2026-12-04T01:00:00.000Z'}]}));

@@ -25,7 +25,7 @@ try{
   await writeFile('.local/demo-accounts.json',JSON.stringify(visibleAccounts,null,2));
   await db.transaction(async c=>{
    for(const a of accounts)await createUser(c,{id:a.username,...a});
-   await c.query("INSERT INTO suppliers(id,source_id,name,buyer_id,contact_name,phone) VALUES('demo-supplier','demo-junsheng','军盛饰品（演示）','demo-buyer','陈文员','仅用于演示')");
+   await c.query("INSERT INTO suppliers(id,source_id,name,buyer_id,contact_name,phone) VALUES('demo-supplier','SUP-00001','军盛饰品（演示）','demo-buyer','陈文员','仅用于演示')");
   });
   for(let i=1;i<=6;i++){
    const e=demoEvent(i);await receiveEvent(db,e,config);

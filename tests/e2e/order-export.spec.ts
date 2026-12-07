@@ -33,10 +33,8 @@ test('采购订单单一导出入口按选择范围生成 Excel',async({page},te
  await page.keyboard.press('Escape');
  await expect(numberCell).toBeFocused();
  await table.getByText('SKU-1',{exact:true}).click({button:'right'});
- const rowMenu=page.getByRole('menu',{name:'PO-1的菜单'});
+ const rowMenu=page.getByRole('menu',{name:'PO-1 · SKU-1的菜单'});
  await expect(rowMenu.getByRole('menuitem',{name:'查看订单'})).toHaveAttribute('href','/orders/order-1');
- await expect(rowMenu.getByRole('menuitem',{name:'上传回填采购单号'})).toBeEnabled();
- await expect(rowMenu.getByRole('menuitem',{name:'新建采购订单'})).toBeEnabled();
  await expect(rowMenu).toHaveCSS('background-color','rgb(255, 255, 255)');
  await page.screenshot({path:testInfo.outputPath('context-menu-desktop.png')});
  const exportButton=rowMenu.getByRole('menuitem',{name:'导出 Excel',exact:true});
@@ -75,7 +73,7 @@ test('采购订单单一导出入口按选择范围生成 Excel',async({page},te
  const fieldConfiguration=page.getByRole('dialog',{name:'字段配置'});
  await expect(fieldConfiguration.getByText('固定显示')).toHaveCount(2);
  await expect(fieldConfiguration.getByRole('button',{name:'定位采购批次号列',exact:true})).toBeVisible();
- await expect(fieldConfiguration.getByRole('button',{name:'隐藏采购批次号',exact:true})).toHaveCount(0);
+ await expect(fieldConfiguration.getByRole('button',{name:'隐藏采购批次号',exact:true})).toBeDisabled();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'菜单',exact:true}).click();
  const listMenu=page.getByRole('menu',{name:'列表菜单'});
@@ -115,9 +113,9 @@ test.describe('触屏供应商订单菜单',()=>{
    return route.fulfill({json:{total:0,items:[]}});
   });
   await page.goto('/orders');
-  const rowTrigger=page.getByRole('button',{name:'打开PO-1的菜单'});
+  const rowTrigger=page.getByRole('button',{name:'打开PO-1 · SKU-1的菜单'});
   await rowTrigger.tap();
-  const menu=page.getByRole('menu',{name:'PO-1的菜单'});
+  const menu=page.getByRole('menu',{name:'PO-1 · SKU-1的菜单'});
   await expect(menu).toBeInViewport({ratio:1});
   await expect(menu.getByRole('menuitem',{name:'登记发货'})).toHaveAttribute('href','/orders/order-1#order-shipments');
   await expect(menu.getByRole('menuitem',{name:'处理协商'})).toHaveAttribute('href','/orders/order-1#supplier-replies');

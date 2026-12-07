@@ -35,11 +35,11 @@ export function RecordsPage({defaultTab='integration'}:{defaultTab?:'integration
  const integration=usePagedResource<Receipt>(integrationPath,page,list.setPage);
  const audit=usePagedResource<AuditEntry>(auditPath,page,list.setPage);
  const active=tab==='integration'?integration:audit;
- const label=tab==='integration'?'AIBJ 推送接入':'操作日志';
+ const label=tab==='integration'?'尚达 PCM 推送接入':'操作日志';
  const count=active.data?`共 ${active.total} 条 · 当前载入 ${active.items.length} 条`:undefined;
  const switchTab=(next:'integration'|'audit')=>setParams({tab:next});
  const overview=<div className="filters" role="tablist" aria-label="系统记录类型">
-  <button role="tab" aria-selected={tab==='integration'} className={tab==='integration'?'selected':''} onClick={()=>switchTab('integration')}>AIBJ 推送接入</button>
+  <button role="tab" aria-selected={tab==='integration'} className={tab==='integration'?'selected':''} onClick={()=>switchTab('integration')}>尚达 PCM 推送接入</button>
   <button role="tab" aria-selected={tab==='audit'} className={tab==='audit'?'selected':''} onClick={()=>switchTab('audit')}>操作日志</button>
  </div>;
  const searchBox=<WorkbenchSearch input={{'aria-label':tab==='integration'?'搜索接入记录':'搜索操作日志',...list.inputProps,placeholder:tab==='integration'?'搜索单号、凭证、状态':'搜索动作、操作人、订单号、供应商'}} clear={list.search?list.clearSearch:undefined}/>;

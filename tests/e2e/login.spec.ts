@@ -31,7 +31,7 @@ test('桌面及窄屏可以用键盘切换身份并进入飞书登录',async({pa
   await expect(employee).toHaveAttribute('aria-pressed','true');
   await expect(account).toHaveCount(0);
   await expect(page.getByLabel('密码',{exact:true})).toHaveCount(0);
-  await expect(page.getByText('如需开通访问权限，请联系超级管理员配置角色。')).toBeInViewport();
+  await expect(page.getByText('采购员和跟单员由尚达 PCM 同步。管理员权限请联系超级管理员。')).toBeInViewport();
   const feishu=page.getByRole('link',{name:'使用飞书账号登录'});
   await expect(feishu).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(viewport.width);

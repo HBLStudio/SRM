@@ -42,7 +42,7 @@ test('采购订单删除批次批量改号入口并支持上传 Excel 按匹配�
     totalRows:2,updateCount:1,skipCount:0,errorCount:1,sheetNames:['展晨珠宝-银'],
     rows:[
      {sheetName:'展晨珠宝-银',row:4,matchCode:'HT202612030001',purchaseNo:'PO-20261203-01',sku:'SKU-A',supplierName:'展晨珠宝',batchNo:'26120301',orderId:'ord-1',previousNumber:null,status:'update',reason:'待回填',errors:[]},
-     {sheetName:'展晨珠宝-银',row:5,matchCode:'HT999999999999',purchaseNo:'PO-20261203-02',sku:'SKU-MISS',supplierName:'',batchNo:'',orderId:null,previousNumber:null,status:'error',reason:'',errors:['未在 SRM 中找到对应 AIBJ 订单，请确认该合同已推送到达']},
+     {sheetName:'展晨珠宝-银',row:5,matchCode:'HT999999999999',purchaseNo:'PO-20261203-02',sku:'SKU-MISS',supplierName:'',batchNo:'',orderId:null,previousNumber:null,status:'error',reason:'',errors:['未在 SRM 中找到对应尚达 PCM 订单，请确认该合同已推送到达']},
     ],
    }});
   }

@@ -90,7 +90,7 @@ test('移除工作台后内部首页直达采购订单，并展示尚达SRM名�
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/');
  await expect(page).toHaveTitle('尚达SRM');
- await expect(page.getByRole('heading',{name:'尚达SRM',exact:true})).toBeVisible();
+ await expect(page.locator('.sign-in-brand')).toContainText('尚达SRM');
  await page.screenshot({path:testInfo.outputPath('srm-login-1440.png'),fullPage:false});
 
  role='buyer';

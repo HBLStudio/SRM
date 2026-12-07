@@ -106,7 +106,7 @@ export function Login({options,retryOptions,onLogin}:{options:LoginOptionsState;
     </form>}
 
     <p className="sign-in-help"><ShieldCheck size={18} aria-hidden="true"/>
-     <span>{internal?'采购员和跟单员由 AIBJ 同步。管理员权限请联系超级管理员。':'如需开通账号或重置密码，请联系对接采购员。'}</span>
+     <span>{internal?'采购员和跟单员由尚达 PCM 同步。管理员权限请联系超级管理员。':'如需开通账号或重置密码，请联系对接采购员。'}</span>
     </p>
     </div>
     <p className="sign-in-panel-foot"><span>尚达供应链协作平台</span><span>© 2026 SHANGDA</span></p>
