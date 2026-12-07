@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
     "check": "node scripts/check-all.mjs",
+    "check:fast": "node scripts/check-fast.mjs",
     "prod:setup": "powershell -NoProfile -File scripts/setup-prod.ps1",
     "prod:start": "node scripts/start-prod.mjs",
     "prod:release": "powershell -NoProfile -File scripts/release-prod.ps1",
@@ -24,6 +25,7 @@
     "bootstrap:superadmin": "tsx scripts/bootstrap-superadmin.ts",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:e2e": "playwright test",
+    "test:smoke": "playwright test tests/e2e/login.spec.ts tests/e2e/workflow.spec.ts tests/e2e/source-details.spec.ts tests/e2e/order-export.spec.ts tests/e2e/resilience.spec.ts --grep \"键盘切换身份|隐藏密码|采购发布、手机分批发货|公司人员登录走飞书|实际详情页面按版本核对与采纳|单一导出入口|登录失效\"",
     "typecheck": "tsc --noEmit",
     "verify:aibj": "tsx scripts/verify-aibj-link.ts",
     "check:docs": "node scripts/check-docs.mjs"

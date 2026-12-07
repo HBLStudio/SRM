@@ -1,6 +1,6 @@
 import {Component,lazy,Suspense,useEffect,useRef,useState,type FormEvent,type ReactNode,type RefObject} from 'react';
 import {BrowserRouter,NavLink,Navigate,Route,Routes,Link,useLocation} from 'react-router-dom';
-import {ClipboardText,Truck,Users,SignOut,ShieldCheck,Package,ArrowRight,ChatCircleDots,Bell,Question,GitDiff,ListChecks,SidebarSimple} from '@phosphor-icons/react';
+import {ClipboardText,Truck,Users,SignOut,ShieldCheck,ArrowRight,ChatCircleDots,Bell,Question,GitDiff,ListChecks,SidebarSimple} from '@phosphor-icons/react';
 import {api,ApiError,startServerTimeSync,thawBusinessRequests,freezeBusinessRequests,type User} from './api';
 import {AuthContext,useAuth} from './auth-context';
 export {useAuth} from './auth-context';
@@ -97,7 +97,7 @@ function ReauthModal({user,onRecovered,onAbandon}:{user:User;onRecovered:(next:U
   setBusy(true);setError('');setReqId('');
   try{
    const next=await api<User>('/auth/me');
-   if(next.id!==user.id||next.role!==user.role||next.supplierId!==user.supplierId){
+   if(next.id!==user.id||next.role!==user.role||next.supplierId!==user.supplierId||Boolean(next.allSuppliers)!==Boolean(user.allSuppliers)){
     setError('重新登录的账号与当前页面身份不一致。请使用原账号登录，或点击下方放弃未保存内容后切换账号。');
     return;
    }
@@ -114,7 +114,7 @@ function ReauthModal({user,onRecovered,onAbandon}:{user:User;onRecovered:(next:U
   setBusy(true);setError('');setReqId('');
   try{
    const next=await api<User>('/auth/login','POST',{username:user.username,password:f.get('password')});
-   if(next.id!==user.id||next.role!==user.role||next.supplierId!==user.supplierId){
+   if(next.id!==user.id||next.role!==user.role||next.supplierId!==user.supplierId||Boolean(next.allSuppliers)!==Boolean(user.allSuppliers)){
     setError('登录身份与原页面不一致，请点击下方切换账号。');
     return;
    }
@@ -196,7 +196,7 @@ function Shell(){
   <BrandFacets/>
   <a href="#main" className="skip-link">跳到主要内容</a>
   <aside className="sidebar">
-   <div className="sidebar-brand-row"><Link to="/orders" className="brand"><span className="brand-mark"><Package size={23} weight="bold"/></span><span className="brand-copy">尚达SRM</span></Link><button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed?'展开侧栏':'收起侧栏'} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(value=>!value)}><SidebarSimple size={20}/></button></div>
+   <div className="sidebar-brand-row"><Link to="/orders" className="brand"><img src="/brand/srm-app-icon.svg" alt="" aria-hidden="true" className="brand-mark"/><span className="brand-copy">尚达SRM</span></Link><button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed?'展开侧栏':'收起侧栏'} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(value=>!value)}><SidebarSimple size={20}/></button></div>
    <nav aria-label="主导航">
     <div className="nav-label">{supplier?'我的工作':'业务协同'}</div>
     {primaryLinks.map(([to,name,Icon])=><NavLink key={to} to={to} title={name} className={({isActive})=>'nav-item '+(isActive?'active':'')}><Icon size={20}/><span>{name}</span></NavLink>)}
@@ -264,7 +264,7 @@ function Topbar({user,supplier,links,pathname,helpOpen,helpTrigger,onHelp,onLogo
     if(!notificationsOpen&&!notifications.loading)reloadNotifications();
     setNotificationsOpen(!notificationsOpen);
    }}><Bell size={20}/>{pendingCount>0&&<span className="notification-count" aria-hidden="true">{pendingCount>99?'99+':pendingCount}</span>}</button>}
-   <div className="user-menu"><Avatar name={user.name} url={user.avatarUrl}/><span>{user.name}<small>{supplier?'供应商':follower?'跟单员':user.role==='superadmin'?'超级管理员':user.role==='admin'?'管理员':'采购负责人'}</small></span><button className="icon-button" aria-label="退出登录" onClick={onLogout}><SignOut size={21}/></button></div>
+   <div className="user-menu"><Avatar name={user.name} url={user.avatarUrl}/><span>{user.name}<small>{supplier?(user.allSuppliers?'全部供应商测试':'供应商'):follower?'跟单员':user.role==='superadmin'?'超级管理员':user.role==='admin'?'管理员':'采购负责人'}</small></span><button className="icon-button" aria-label="退出登录" onClick={onLogout}><SignOut size={21}/></button></div>
   </div>
   {notificationsOpen&&<NotificationPanel supplier={supplier} resource={notifications} trigger={notificationTrigger} onClose={()=>setNotificationsOpen(false)}/>}
  </header>;

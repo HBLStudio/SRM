@@ -11,6 +11,14 @@ function run(label, command, args) {
 function filesAt(directory) {
   return readdirSync(directory, {withFileTypes: true}).flatMap(entry => entry.isDirectory() ? filesAt(path.join(directory, entry.name)) : [path.join(directory, entry.name)]);
 }
+function assertUnchanged(label, before, after) {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  const changed = keys.filter(key => before[key] !== after[key]);
+  if (!changed.length) return;
+  const shown = changed.slice(0, 20).map(key => before[key] === undefined ? `+ ${key}` : after[key] === undefined ? `- ${key}` : `~ ${key}`);
+  const more = changed.length > shown.length ? `\n（另有 ${changed.length - shown.length} 个未列出）` : '';
+  throw new Error(`${label}在检查期间被改动，请确认没有其他会话同时编辑后再重跑：\n${shown.join('\n')}${more}`);
+}
 try {
   const before = sourceHashes();
   const dependencies = fileHashes(path.join(root, 'node_modules'));
@@ -44,8 +52,8 @@ try {
   if (!existsSync(wordingChecker)) throw new Error('业务术语检查工具缺失，不能通过门禁');
   const docFiles = ['README.md', ...readdirSync(path.join(root, 'docs')).filter(name => name.endsWith('.md')).sort().map(name => path.join('docs', name))];
   run('业务文档术语检查', 'python', [wordingChecker, ...docFiles]);
-  if (JSON.stringify(before) !== JSON.stringify(sourceHashes())) throw new Error('门禁期间源文件发生变化，请重新检查');
-  if (JSON.stringify(dependencies) !== JSON.stringify(fileHashes(path.join(root, 'node_modules')))) throw new Error('门禁期间依赖发生变化，请重新检查');
+  assertUnchanged('源文件', before, sourceHashes());
+  assertUnchanged('依赖', dependencies, fileHashes(path.join(root, 'node_modules')));
   atomicJson(path.join(root, '.local', 'check-manifest.json'), {checkedAt: new Date().toISOString(), nodeVersion: process.version, sources: before, dependencies, dist: fileHashes(path.join(root, 'dist'))});
   console.log('\n[check] 全部门禁检查通过，已保存源码及全部构建产物校验记录。');
 } catch (error) { console.error(`[check] ${error.message}`); process.exitCode = 1; }

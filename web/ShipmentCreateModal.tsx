@@ -39,7 +39,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
  const matchingOrders=useMemo(()=>orders.filter(o=>o.number===selectedNumber),[orders,selectedNumber]);
  const selectedOrder=useMemo(()=>matchingOrders.find(o=>o.id===selectedOrderId)??null,[matchingOrders,selectedOrderId]);
  const search=orderSearch.trim().toLowerCase();
- const matchedOrders=useMemo(()=>orders.filter(order=>!search||order.number.toLowerCase().includes(search)||(order.sku??'').toLowerCase().includes(search)),[orders,search]);
+ const matchedOrders=useMemo(()=>orders.filter(order=>!search||order.number.toLowerCase().includes(search)||(order.sku??'').toLowerCase().includes(search)||order.supplierName.toLowerCase().includes(search)),[orders,search]);
  const matchingNumbers=useMemo(()=>new Set(matchedOrders.map(order=>order.number)),[matchedOrders]);
  const skuOptions=search&&!selectedNumber.toLowerCase().includes(search)?matchingOrders.filter(order=>order.id===selectedOrderId||(order.sku??'').toLowerCase().includes(search)):matchingOrders;
 
@@ -124,7 +124,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
      </label>
      <label>
       <span>供应商</span>
-      <input value={res.data?.supplierName??''} readOnly className="computed-input"/>
+      <input value={selectedOrder?.supplierName??res.data?.supplierName??''} readOnly className="computed-input"/>
      </label>
      <label>
       <span>采购单号（仅显示未完结订单） <span className="required-mark">*</span></span>
@@ -137,7 +137,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
       <span>SKU（按采购单号级联） <span className="required-mark">*</span></span>
       <select aria-label="选择SKU" value={selectedOrderId} onChange={e=>{setSelectedOrderId(e.target.value);setError('');}} disabled={!selectedNumber} required>
        <option value="">{selectedNumber?'请选择 SKU':'请先选择采购单号'}</option>
-       {skuOptions.map(o=><option key={o.id} value={o.id}>{o.sku||'未填写SKU'}（剩余 {qty(o.remainingQuantity)} {o.unit}）</option>)}
+       {skuOptions.map(o=><option key={o.id} value={o.id}>{o.sku||'未填写SKU'} · {o.supplierName}（剩余 {qty(o.remainingQuantity)} {o.unit}）</option>)}
       </select>
      </label>
     </div>
@@ -179,7 +179,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
    <div className="form-stack">
     <p>请核对以下出货单内容。确认后将自动生成出货单号并正式计入已出货数量。</p>
     <dl className="confirm-data">
-     <div><dt>供应商</dt><dd>{res.data?.supplierName}</dd></div>
+     <div><dt>供应商</dt><dd>{selectedOrder?.supplierName??res.data?.supplierName}</dd></div>
      <div><dt>采购单号 / SKU</dt><dd>{selectedOrder?.number} / {selectedOrder?.sku}</dd></div>
      <div><dt>采购数量</dt><dd>{qty(selectedOrder?.effectiveQuantity)} {selectedOrder?.unit}</dd></div>
      <div><dt>此前已发数量</dt><dd>{qty(selectedOrder?.shippedQuantity)} {selectedOrder?.unit}</dd></div>

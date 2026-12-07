@@ -9,6 +9,27 @@ test('采购核对发布后供应商可查看，其他供应商与采购员不�
  assert.equal((await f.app.inject({url:`/api/orders/${f.order}`,headers:headers(other)})).statusCode,404);assert.equal((await f.app.inject({url:`/api/orders/${f.order}`,headers:headers(buyer2)})).statusCode,404);
  }finally{await f.close();}
 });
+test('全供应商测试账号跨供应商读取并办理，普通供应商仍隔离',async()=>{
+ const f=await setup();try{
+  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${f.order}/publish`,headers:headers(f.buyer),payload:{purchaseNo:'PO-ALL-001'}})).statusCode,200);
+  const second='all-scope-order-2';
+  await f.db.query(`INSERT INTO orders(id,source_id,display_no,supplier_id,source_supplier_id,source_buyer_union_id,source_seq,source_snapshot,execution,source_quantity,effective_quantity,shipped_quantity,status,production_state,source_conflict,warnings,purchase_no,published_at)
+   SELECT $1,'source-all-2','CG-ALL-002','supplier2',source_supplier_id,'union-buyer2',source_seq,source_snapshot,execution,source_quantity,effective_quantity,shipped_quantity,'published',production_state,source_conflict,warnings,'PO-ALL-002',now() FROM orders WHERE id=$2`,[second,f.order]);
+  const all=await login(f.app,'supplier-all'),own=await login(f.app,'supplier'),other=await login(f.app,'supplier2');
+  const list=async(cookie:string)=>(await f.app.inject({url:'/api/orders?paged=1&pageSize=10',headers:headers(cookie)})).json();
+  assert.equal((await list(all)).total,2);
+  assert.equal((await list(own)).total,1);
+  assert.equal((await list(other)).total,1);
+  assert.equal((await f.app.inject({url:`/api/orders/${second}`,headers:headers(all)})).statusCode,200);
+  assert.equal((await f.app.inject({url:`/api/orders/${second}`,headers:headers(own)})).statusCode,404);
+  const open=(await f.app.inject({url:'/api/shipments/open-orders',headers:headers(all)})).json();
+  assert.equal(open.orders.length,2);
+  assert.deepEqual(new Set(open.orders.map((o:any)=>o.supplierName)),new Set(['测试供应商','其他供应商']));
+  const shipped=await f.app.inject({method:'POST',url:`/api/orders/${second}/shipments`,headers:headers(all),payload:{quantity:'5',shippedOn:'2026-11-20',note:'全供应商测试',singleSilverWeight:'',totalSilverWeight:'',stoneWeight:'',requestKey:'all-supplier-shipment-1'}});
+  assert.equal(shipped.statusCode,200,shipped.body);
+  assert.equal((await f.db.query('SELECT shipped_quantity FROM orders WHERE id=$1',[second])).rows[0].shipped_quantity,'5.0000');
+ }finally{await f.close();}
+});
 test('发货草稿不计已发，确认幂等，并发不能超发，正式发货不能删除',async()=>{
  const f=await setup();try{await f.app.inject({method:'POST',url:`/api/orders/${f.order}/publish`,headers:headers(f.buyer),payload:{purchaseNo:'PO-BUSINESS-002'}});
  const payload={quantity:'30',shippedOn:'2026-11-20',note:''};

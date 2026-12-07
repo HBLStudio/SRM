@@ -49,27 +49,30 @@ export async function registerShipments(app:FastifyInstance,db:Database){
  app.get('/api/shipments/open-orders',async req=>{
   const u=requireUser(req);
   if(u.role!=='supplier')fail(403,'仅供应商可使用出货单级联选择');
-  const supplier=(await db.query('SELECT id,name FROM suppliers WHERE id=$1 AND active',[u.supplier_id])).rows[0];
-  if(!supplier)fail(409,'供应商档案不可用，请联系管理员');
+  const all=Boolean(u.all_suppliers);
+  const supplier=all?null:(await db.query('SELECT id,name FROM suppliers WHERE id=$1 AND active',[u.supplier_id])).rows[0];
+  if(!all&&!supplier)fail(409,'供应商档案不可用，请联系管理员');
   const rows=(await db.query(
    `SELECT o.id,COALESCE(o.purchase_no,'') AS number,o.execution->>'sku' AS sku,
+    s.name AS supplier_name,
     COALESCE(NULLIF(o.execution->>'unit',''),'件') AS unit,
     o.effective_quantity AS "effectiveQuantity",o.shipped_quantity AS "shippedQuantity",
     o.execution->>'singleSilverWeight' AS "singleSilverWeight",
     o.execution->>'stoneWeight' AS "stoneWeight",
     ${PRODUCT_IMAGE_SQL}
-    FROM orders o
-    WHERE o.supplier_id=$1 AND o.status='published' AND NULLIF(BTRIM(o.purchase_no),'') IS NOT NULL AND o.effective_quantity IS NOT NULL AND o.shipped_quantity < o.effective_quantity
+    FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id
+    WHERE ${all?'TRUE':'o.supplier_id=$1'} AND o.status='published' AND NULLIF(BTRIM(o.purchase_no),'') IS NOT NULL AND o.effective_quantity IS NOT NULL AND o.shipped_quantity < o.effective_quantity
     ORDER BY o.updated_at DESC, o.id`,
-   [u.supplier_id]
+   all?[]:[u.supplier_id]
   )).rows;
   return {
-   supplierId:supplier.id,
-   supplierName:supplier.name,
+   supplierId:supplier?.id??'',
+   supplierName:supplier?.name??'全部供应商',
    orders:rows.map(r=>({
     id:r.id,
     number:r.number,
     sku:r.sku??'',
+    supplierName:r.supplier_name??'待关联供应商',
     unit:r.unit||'件',
     effectiveQuantity:r.effectiveQuantity,
     shippedQuantity:r.shippedQuantity,

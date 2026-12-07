@@ -82,7 +82,7 @@
  position:sticky;left:0;z-index:3;width:36px;min-width:36px;max-width:36px;padding-inline:4px!important;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
 
 .order-table.compact-table.supplier-table thead th.supplier-index-col{
- z-index:4;background:#f8f9fb}
+ z-index:4;background:var(--surface-muted)}
 
 .order-table.compact-table.supplier-table .col-sticky-left{
  left:36px}

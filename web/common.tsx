@@ -10,8 +10,8 @@ const invalidationListeners=new Map<string,Set<()=>void>>();
 const subscribe=(listener:()=>void)=>{subscribers.add(listener);return()=>{subscribers.delete(listener);};};
 const matchesPrefix=(pathname:string,prefix:string)=>pathname===prefix||pathname.startsWith(prefix+'/')||pathname.startsWith(prefix+'?');
 function clearStored(){cacheEpoch++;resourceCache.clear();for(const fn of subscribers)fn();}
-export function setResourceIdentity(user:{id:string;role:string;supplierId:string|null}|null){
- const next=user?`${user.id}:${user.role}:${user.supplierId??''}`:'anonymous';
+export function setResourceIdentity(user:{id:string;role:string;supplierId:string|null;allSuppliers?:boolean}|null){
+ const next=user?`${user.id}:${user.role}:${user.supplierId??''}:${user.allSuppliers?'all':'own'}`:'anonymous';
  if(next!==identityScope){identityScope=next;clearStored();}
 }
 export function clearResourceCache(){clearStored();}

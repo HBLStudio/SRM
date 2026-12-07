@@ -139,7 +139,7 @@ export function OrdersPage({replies=false}:{replies?:boolean}){
  };
  const selectionPage=groupByBatch?page:null;
  const reload=()=>{invalidateResource('/orders');r.reload();summary.reload();};
- const title=replies?'待我回复':supplier?'我的订单':'采购订单';
+ const title=replies?'待我回复':supplier?(user.allSuppliers?'全部供应商订单':'我的订单'):'采购订单';
  const hasConditions=!!search||filter!=='全部'||!!supplierFilter||!!categoryFilter||!!orderTypeFilter||!!contractTypeFilter||advancedFilters.length>0;
  const scopeLabel=scopeOptions.find(item=>item.value===searchScope)?.label??'全部';
  const conditions=[

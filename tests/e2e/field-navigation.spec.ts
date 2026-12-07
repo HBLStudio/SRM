@@ -55,7 +55,7 @@ for(const width of [1697,320]){
   await expect(panel).toHaveCSS('width',`${Math.min(width-24,320)}px`);
   await expect(panel).toHaveCSS('background-color','rgb(255, 255, 255)');
   await expect(panel).toHaveCSS('opacity','1');
-  await expect(page.getByRole('button',{name:'字段配置',exact:true})).toHaveCSS('color','rgb(8, 127, 104)');
+  await expect(page.getByRole('button',{name:'字段配置',exact:true})).toHaveCSS('color','rgb(29, 107, 88)');
   const editableField=panel.getByRole('listitem').filter({has:page.getByRole('button',{name:'定位SKU列',exact:true})});
   await expect(editableField).toHaveCSS('height','40px');
   await expect(editableField).toHaveCSS('background-color','rgb(221, 243, 235)');

@@ -19,7 +19,6 @@ function precompressAssets(){
 }
 export default defineConfig({
  plugins:[react(),precompressAssets()],
- publicDir:false,
  server:{
   allowedHosts:['beta.u622068.nyat.app'],
   watch:{ignored:['**/.local','**/.local/**']},

@@ -15,6 +15,7 @@ export function orderVisibilityFilter(user:User,orderAlias='o',supplierAlias='s'
   :{clause:`${supplierAlias}.buyer_id=$1`,params:[user.id]};
  if(user.role==='follower')return includeFollower&&user.union_id?{clause:followerClause(1),params:[user.union_id]}:{clause:'false',params:[]};
  if(user.role!=='supplier')return {clause:'false',params:[]};
+ if(user.all_suppliers)return {clause:`${orderAlias}.status='published'`,params:[]};
  return {clause:`${orderAlias}.supplier_id=$1 AND ${orderAlias}.status='published'`,params:[user.supplier_id]};
 }
 
@@ -22,6 +23,7 @@ export function supplierVisibilityFilter(user:User,supplierAlias='s'):{clause:st
  if(user.role==='admin'||user.role==='superadmin')return {clause:'true',params:[]};
  if(user.role==='buyer')return {clause:`${supplierAlias}.buyer_id=$1`,params:[user.id]};
  if(user.role!=='supplier')return {clause:'false',params:[]};
+ if(user.all_suppliers)return {clause:'true',params:[]};
  return {clause:`${supplierAlias}.id=$1`,params:[user.supplier_id]};
 }
 

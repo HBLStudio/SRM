@@ -9,6 +9,7 @@ export async function seedUsers(db:Database) {
  await db.query("INSERT INTO suppliers(id,source_id,name,buyer_id) VALUES('supplier','source-supplier','测试供应商','buyer'),('supplier2','source-supplier2','其他供应商','buyer2')");
  await createUser(db,{id:'supplier-user',username:'supplier',name:'供应商文员',role:'supplier',password:'Test-password-123',supplierId:'supplier'});
  await createUser(db,{id:'supplier2-user',username:'supplier2',name:'其他文员',role:'supplier',password:'Test-password-123',supplierId:'supplier2'});
+ await createUser(db,{id:'supplier-all-user',username:'supplier-all',name:'全供应商测试',role:'supplier',password:'Test-password-123',supplierId:'supplier',allSuppliers:true});
 }
 export async function login(app:FastifyInstance,username:string) {
  const r=await app.inject({method:'POST',url:'/__test/login',headers:headers(),payload:{username}});

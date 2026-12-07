@@ -1,5 +1,5 @@
 import {useState,type FormEvent} from 'react';
-import {ArrowRight,CheckCircle,Eye,EyeSlash,LockKey,Package,ShieldCheck,Storefront,User,Users} from '@phosphor-icons/react';
+import {ArrowRight,CheckCircle,Eye,EyeSlash,LockKey,ShieldCheck,Storefront,User,Users} from '@phosphor-icons/react';
 import {api,ApiError} from './api';
 import {ErrorBox} from './common';
 import {BrandFacets} from './BrandFacets';
@@ -47,7 +47,7 @@ export function Login({options,retryOptions,onLogin}:{options:LoginOptionsState;
     <div className="sign-in-visual-image" aria-hidden="true"/>
     <div className="sign-in-visual-shade" aria-hidden="true"/>
     <div className="sign-in-brand">
-     <span className="sign-in-mark" aria-hidden="true"><Package size={22} weight="bold"/></span>
+     <img src="/brand/srm-app-icon.svg" alt="" aria-hidden="true" className="sign-in-mark"/>
      <span id="sign-in-brand">尚达SRM</span>
      <span className="sign-in-brand-en">SUPPLIER COLLABORATION</span>
     </div>
