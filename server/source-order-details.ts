@@ -27,9 +27,77 @@ export function sourcePictureGroups(snapshot:Snapshot){
 type SourceReviewOrder={id:string;source_seq:string;source_details_accepted_seq:string;source_snapshot:Snapshot;execution:Record<string,unknown>;source_conflict:boolean;warnings:string[]};
 
 function otherSourceContent(snapshot:Snapshot){
- const {订单类型,图片栏状态,附件清单,附件资料状态,供应商永久编号,供应商名称,采购员飞书统一身份,采购员姓名,来源更新时间,最近相关导出批次,来源核对警告,...rest}=snapshot;
+ const {订单类型,图片栏状态,附件清单,附件资料状态,供应商永久编号,供应商名称,采购员飞书统一身份,采购员姓名,跟单员飞书统一身份,来源更新时间,最近相关导出批次,来源核对警告,...rest}=snapshot;
  const pictureKeys=new Set(sourcePictureGroups(snapshot).flatMap(group=>group.files));
  return {...rest,附件清单:附件清单.filter(item=>!pictureKeys.has(item))};
+}
+
+const SOURCE_FIELD_LABELS:Record<string,string>={
+ 来源状态:'来源状态',
+ SKU:'SKU',
+ 下单数量:'来源下单数量',
+ 数量单位:'数量单位',
+ 合同类型:'合同类型',
+ 材质:'材质',
+ 款式:'款式',
+ 规格:'规格',
+ 品质要求:'品质要求',
+ 生产要求:'生产要求',
+ 来源最晚交期:'最晚交期',
+ 供应商备注:'供应商备注',
+ 工费:'工费',
+ 版费:'版费',
+ 银价:'银价',
+ 石头重量:'石头重量',
+ 单个银重:'单个银重',
+ 总银重:'总银重',
+ 金重:'金重',
+ 总金重:'总金重',
+ 成色:'成色',
+ 金价:'金价',
+ 连耗折足:'连耗折足',
+ 补口费:'补口费',
+ 单款总价:'单款总价',
+ 合计:'合计',
+ 跟单员:'跟单员',
+ 采购批次号:'采购批次号',
+ 合同显示编号:'来源合同显示编号',
+ 关联生产单编号:'关联生产单编号',
+ 明细永久编号:'来源明细编号',
+ 首次成功下发时间:'首次成功下发时间',
+ 货期天数:'货期天数',
+ 日期计算依据:'日期计算依据',
+ 数量取值来源:'数量取值来源',
+ 存在数量冲突:'数量冲突标记',
+ 附件清单:'其他附件'
+};
+
+function sourceValue(value:unknown):string{
+ if(value&&typeof value==='object'&&'状态' in value){
+  const field=value as {状态?:string;值?:unknown};
+  if(field.状态==='有值')return String(field.值??'').trim()||'未填写';
+  if(field.状态==='已清空')return '已清空';
+  if(field.状态==='不提供')return '不提供';
+  return '未填写';
+ }
+ if(Array.isArray(value)){
+  const names=value.map(item=>item&&typeof item==='object'&&'文件名' in item?String((item as {文件名?:unknown}).文件名??''):'').filter(Boolean);
+  return names.length?names.join('、'):value.length?`${value.length} 项`:'无';
+ }
+ if(value===null||value===undefined||value==='')return '未提供';
+ if(typeof value==='boolean')return value?'是':'否';
+ if(typeof value==='object')return JSON.stringify(value);
+ return String(value);
+}
+
+export function sourceConflictDifferences(current:Snapshot,baseline:Snapshot){
+ const currentContent=otherSourceContent(current) as Record<string,unknown>;
+ const baselineContent=otherSourceContent(baseline) as Record<string,unknown>;
+ const keys=[...new Set([...Object.keys(currentContent),...Object.keys(baselineContent)])];
+ return keys
+  .filter(key=>Object.hasOwn(currentContent,key)!==Object.hasOwn(baselineContent,key)||JSON.stringify(currentContent[key])!==JSON.stringify(baselineContent[key]))
+  .sort((a,b)=>Object.keys(SOURCE_FIELD_LABELS).indexOf(a)-Object.keys(SOURCE_FIELD_LABELS).indexOf(b))
+  .map(key=>({label:SOURCE_FIELD_LABELS[key]??'其他来源资料',previous:sourceValue(baselineContent[key]),latest:sourceValue(currentContent[key])}));
 }
 
 export async function adoptSourceDetails(c:Queryable,order:SourceReviewOrder){

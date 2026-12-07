@@ -36,6 +36,7 @@ export const AUDIT_ACTIONS={
  RESOLVE_SUPPLIER_LINK:'重新核对来源供应商关联',
  ADOPT_SOURCE_DETAILS:'采纳来源订单类型与图片',
  ADOPT_SOURCE_ORDER_TYPE:'仅采纳来源订单类型',
+ CONFIRM_SOURCE_DIFFERENCES:'确认来源差异并保留当前执行安排',
  PUBLISH_ORDER:'核对并发布订单',
  DEMO_PUBLISH_ORDER:'演示：核对并发布订单',
  LINK_SWITCH_SUPPLIER_ORDER:'核实换供应商并关联原单',

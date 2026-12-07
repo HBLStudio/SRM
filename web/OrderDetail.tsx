@@ -193,6 +193,17 @@ export function OrderDetail(){
   finally{setBusy(false);}
  }
 
+ async function confirmSourceDifferences(){
+  if(!o?.sourceSequence)return;
+  setBusy(true);setError('');setReqId('');setNotice('');
+  try{
+   await api(`/orders/${id}/confirm-source-differences`,'POST',{sequence:o.sourceSequence});
+   setNotice('已确认来源差异，保留当前执行安排');
+   invalidateResource('/orders');r.reload();
+  }catch(e){setError((e as Error).message);setReqId(e instanceof ApiError?e.requestId:'');}
+  finally{setBusy(false);}
+ }
+
  async function syncAttachments(){
   setBusy(true);setError('');setReqId('');setNotice('');
   try{
@@ -249,7 +260,23 @@ export function OrderDetail(){
   {o.productionState!=='normal'&&<div className="alert warning"><WarningCircle size={24}/><span>{o.productionState==='pause_requested'?'采购要求暂停生产。确认收到与同意最终取消是两件事，请分别回复。':'正在协商恢复生产。请采购通知，再由供应商确认恢复。'}<small>已实际发出的货物仍可如实补录，最终数量按最新已发记录核对。</small></span></div>}
   {o.sourceConflict&&<div className="alert warning"><ArrowsLeftRight size={24}/><span>来源有待核对的版本，当前执行安排已保留。<small>来源第{o.sourceSequence}版数量 {qty(o.sourceQuantity)} {o.sourceUnit||'单位待核对'}；当前应交 {qty(o.effectiveQuantity)} {unit}。</small></span></div>}
   {!supplier&&!isManual&&<section className="panel order-detail-section" id="order-source" aria-label="来源资料"><div className="section-head"><h2>来源资料</h2>{Boolean(o.sourceSequence)&&<Badge>第 {o.sourceSequence} 版</Badge>}</div><dl className="inset order-execution-summary"><div><dt>采购批次号</dt><dd>{o.sourceBatchNo||'待核对'}</dd></div><div><dt>来源下单数量</dt><dd>{qty(o.sourceQuantity)} {o.sourceUnit||''}</dd></div><div><dt>来源状态</dt><dd>{o.sourceState||'待核对'}</dd></div></dl></section>}
-  {o.sourceConflict&&o.sourceDifferences&&<section className="panel"><div className="section-head"><h2>来源第{o.sourceSequence}版与当前协作差异</h2><Badge>{o.sourceState}</Badge></div><div className="inset source-differences">{o.sourceDifferences.length?o.sourceDifferences.map(d=><div key={d.label}><strong>{d.label}</strong><span>当前协作：{d.current}</span><span>最新来源：{d.source}</span></div>):<p className="hint">其他来源资料仍保留供核对，不会自动采用。</p>}</div></section>}
+  {o.sourceConflict&&<section className="panel" aria-label={`来源第${o.sourceSequence}版需要核对的变化`}>
+   <div className="section-head"><h2>来源第{o.sourceSequence}版需要核对的变化</h2><Badge>{o.sourceState}</Badge></div>
+   <div className="inset source-differences">
+    <div className="source-difference-group">
+     <h3>来源版本间实际变化</h3>
+     {o.sourceConflictDifferences?.length?o.sourceConflictDifferences.map(d=><div key={`change-${d.label}`}><strong>{d.label}</strong><span>原来源：{d.previous}</span><span>最新来源：{d.latest}</span></div>):<p className="hint">系统未找到可展示的来源内容变化，请向 AIBJ 补查来源。</p>}
+    </div>
+    <div className="source-difference-group">
+     <h3>最新来源与当前执行</h3>
+     {o.sourceDifferences?.length?o.sourceDifferences.map(d=><div key={`current-${d.label}`}><strong>{d.label}</strong><span>当前协作：{d.current}</span><span>最新来源：{d.source}</span></div>):<p className="hint">最新来源与当前执行安排一致；本次提示来自来源版本间的实际变化。</p>}
+    </div>
+   </div>
+   {canManage&&o.status==='review'&&!sourceReview&&!o.warnings?.includes('来源同步序号存在缺口')&&<div className="panel-actions">
+    <button className="button primary" disabled={busy} onClick={confirmSourceDifferences}><CheckCircle/>确认已核对，保留当前执行安排</button>
+    <span className="hint">只确认差异已核对，不会自动修改数量、交期或价格。</span>
+   </div>}
+  </section>}
   {!supplier&&sourceReview&&<section className="panel order-detail-section" id="order-source-adoption" tabIndex={-1} aria-label="核对来源订单类型与图片">
    <div className="section-head"><h2>核对第 {sourceReview.sequence} 版订单类型与图片</h2><Badge tone="amber">待采纳</Badge></div>
    <div className="inset source-differences">

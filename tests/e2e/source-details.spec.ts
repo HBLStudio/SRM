@@ -219,3 +219,39 @@ for(const width of [1697,320])test.describe(`${width} 像素采购订单`,()=>{
  }finally{await f.close();}
  });
 });
+
+test('来源差异显示具体变化并可确认保留当前执行安排',async({page},testInfo)=>{
+ const f=await fixture();
+ try{
+  const origin=await startOrderApp(f);
+  await signIn(f,page.context(),'buyer',origin);
+  await push(f,event('e2e-conflict-first',1,'100','金货'));
+  const order=(await f.db.query('SELECT id FROM orders')).rows[0];
+  const next=event('e2e-conflict-batch',2,'100','金货');
+  next.合同快照.采购批次号='26120504';
+  await push(f,next);
+  const cookie=(await page.context().cookies(origin)).find(item=>item.name==='session');
+  const adopted=await f.app.inject({
+   method:'POST',url:`/api/orders/${order.id}/adopt-source-details`,
+   headers:{...headers(`session=${cookie?.value}`),origin},payload:{sequence:2}
+  });
+  expect(adopted.statusCode,adopted.body).toBe(200);
+  for(const width of [1697,320]){
+   await page.setViewportSize({width,height:900});
+   await page.goto(`${origin}/orders/${order.id}`);
+   const panel=page.getByRole('region',{name:'来源第2版需要核对的变化'});
+   await expect(panel).toBeVisible();
+   await expect(panel.getByText('来源版本间实际变化',{exact:true})).toBeVisible();
+   await expect(panel.getByText('采购批次号',{exact:true})).toBeVisible();
+   await expect(panel.getByText('原来源：未提供',{exact:true})).toBeVisible();
+   await expect(panel.getByText('最新来源：26120504',{exact:true})).toBeVisible();
+   await expect(panel.getByRole('button',{name:'确认已核对，保留当前执行安排'})).toBeEnabled();
+   await panel.scrollIntoViewIfNeeded();
+   await page.screenshot({path:testInfo.outputPath(`来源差异-${width}.png`)});
+  }
+  await page.getByRole('button',{name:'确认已核对，保留当前执行安排'}).click();
+  await expect(page.getByText('已确认来源差异，保留当前执行安排')).toBeVisible();
+  await expect(page.getByRole('region',{name:'来源第2版需要核对的变化'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'核对并发布'})).toBeEnabled();
+ }finally{await page.close().catch(()=>{});await f.close();}
+});

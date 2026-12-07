@@ -304,3 +304,65 @@ test('待核对订单可单独采纳来源类型，保留图片待补、原数�
   assert.equal((await f.app.inject({url:route,headers:headers(supplier)})).statusCode,404);
  }finally{await f.close();}
 });
+
+test('跟单员飞书身份补全不再算来源差异，采纳后可直接发布',async()=>{
+ const f=await fixture();
+ try{
+  await seedUsers(f.db);
+  const buyer=await login(f.app,'buyer');
+  const push=async(payload:ReturnType<typeof event>)=>{
+   payload.内容摘要=digest(payload.合同快照);
+   const response=await f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,payload),payload});
+   assert.equal(response.statusCode,200,response.body);
+  };
+  await push(event('identity-first',1,'100','金货'));
+  const order=(await f.db.query('SELECT id FROM orders')).rows[0];
+  const next=event('identity-added',2,'100','金货');
+  next.合同快照.跟单员飞书统一身份='on_test_follower';
+  await push(next);
+  const route=`/api/orders/${order.id}`;
+  const adopted=await f.app.inject({method:'POST',url:`${route}/adopt-source-details`,headers:headers(buyer),payload:{sequence:2}});
+  assert.equal(adopted.statusCode,200,adopted.body);
+  const detail=(await f.app.inject({url:route,headers:headers(buyer)})).json();
+  assert.equal(detail.sourceConflict,false);
+  assert.equal(detail.sourceConflictDifferences,undefined);
+  const published=await f.app.inject({method:'POST',url:`${route}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-IDENTITY-001'}});
+  assert.equal(published.statusCode,200,published.body);
+ }finally{await f.close();}
+});
+
+test('来源批次变化会列出实际差异，确认后保留当前执行安排并留痕',async()=>{
+ const f=await fixture();
+ try{
+  await seedUsers(f.db);
+  const buyer=await login(f.app,'buyer');
+  const supplier=await login(f.app,'supplier');
+  const push=async(payload:ReturnType<typeof event>)=>{
+   payload.内容摘要=digest(payload.合同快照);
+   const response=await f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,payload),payload});
+   assert.equal(response.statusCode,200,response.body);
+  };
+  await push(event('batch-first',1,'100','金货'));
+  const order=(await f.db.query('SELECT id FROM orders')).rows[0];
+  const next=event('batch-added',2,'100','金货');
+  next.合同快照.采购批次号='26120504';
+  await push(next);
+  const route=`/api/orders/${order.id}`;
+  const adopt=()=>f.app.inject({method:'POST',url:`${route}/adopt-source-details`,headers:headers(buyer),payload:{sequence:2}});
+  const confirm=(session=buyer)=>f.app.inject({method:'POST',url:`${route}/confirm-source-differences`,headers:headers(session),payload:{sequence:2}});
+  assert.equal((await confirm()).statusCode,409);
+  assert.equal((await adopt()).statusCode,200);
+  const before=(await f.app.inject({url:route,headers:headers(buyer)})).json();
+  assert.equal(before.sourceConflict,true);
+  assert.deepEqual(before.sourceConflictDifferences,[{label:'采购批次号',previous:'未提供',latest:'26120504'}]);
+  assert.equal((await confirm(supplier)).statusCode,403);
+  assert.equal((await confirm()).statusCode,200);
+  const after=(await f.app.inject({url:route,headers:headers(buyer)})).json();
+  assert.equal(after.sourceConflict,false);
+  assert.equal(after.sourceConflictDifferences,undefined);
+  const audit=(await f.db.query(`SELECT detail FROM audit_logs WHERE order_id=$1 AND action='确认来源差异并保留当前执行安排' ORDER BY created_at DESC LIMIT 1`,[order.id])).rows[0];
+  assert.deepEqual(audit.detail,{sequence:2,differences:['采购批次号']});
+  const published=await f.app.inject({method:'POST',url:`${route}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-BATCH-001'}});
+  assert.equal(published.statusCode,200,published.body);
+ }finally{await f.close();}
+});

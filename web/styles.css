@@ -730,6 +730,12 @@ progress::-webkit-progress-value{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
 .source-differences>div{
  display:flex;flex-direction:column;gap:6px;font-size:13px;overflow-wrap:anywhere}
+.source-difference-group{
+ min-width:0}
+.source-difference-group h3{
+ margin:0;font-size:13px;color:var(--ink)}
+.source-difference-group>div{
+ display:flex;flex-direction:column;gap:4px}
 .source-differences span{
  color:var(--muted)}
 

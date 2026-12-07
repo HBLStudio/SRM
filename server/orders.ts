@@ -9,7 +9,7 @@ import {audit,canManageOrder,canReadOrder,fail,requireAdmin,requireInternal,requ
 import {orderVisibilityFilter,readIdempotencyKey,runIdempotent} from './access.js';
 import {attachmentKey,sourceWarnings,fieldText,isUnmappedSupplierCode,loadVerifiedAttachmentKeys,type Snapshot} from './integration.js';
 import {readVerifiedAttachmentFile,reconcileOrderFromAibj,syncOrderAttachments} from './aibj-client.js';
-import {adoptSourceDetails,attachmentUrl,sourcePictureGroups} from './source-order-details.js';
+import {adoptSourceDetails,attachmentUrl,sourceConflictDifferences,sourcePictureGroups} from './source-order-details.js';
 import {createOrderPayloadSchema,orderLinkPayloadSchema,publishOrderPayloadSchema,updateOrderPayloadSchema,uploadOrderImagePayloadSchema} from '../shared/contracts.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 import type {OrderNotification,OrderNotifications,ReplyKind} from '../shared/order-notifications.js';
@@ -615,7 +615,15 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    return {sequence:Number(o.source_seq),orderType,orderTypeState:snapshot.订单类型.状态,groups,pendingAttachments,
     canAdoptTypeOnly:workflow.sourceAdoption?.typeOnly.length===0,canAdopt:workflow.sourceAdoption?.all.length===0};
   })():undefined;
-  return {...orderDto(o,u),...workflow,shipments,changes,draft,attachments,...(sourceReview?{sourceReview}:{})};
+  const sourceBaseline=o.source_conflict&&o.order_source==='aibj'&&u.role!=='supplier'
+   ?(await db.query<{snapshot:Snapshot}>(`SELECT v.snapshot FROM orders o JOIN source_versions v ON v.contract_id=o.source_id
+     WHERE o.id=$1 ORDER BY (v.received_at=o.created_at) DESC,v.received_at,v.seq LIMIT 1`,[o.id])).rows[0]
+   :undefined;
+  return {
+   ...orderDto(o,u),...workflow,shipments,changes,draft,attachments,
+   ...(sourceReview?{sourceReview}:{}),
+   ...(sourceBaseline?{sourceConflictDifferences:sourceConflictDifferences(o.source_snapshot,sourceBaseline.snapshot)}:{})
+  };
  });
 
  app.get<{Params:{id:string;attachmentId:string};Querystring:{ref?:string;candidate?:string}}>('/api/orders/:id/attachments/:attachmentId',async(req,reply)=>{
@@ -668,6 +676,27 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    if(Number(order.source_details_accepted_seq)===sequence)return {ok:true};
    const adopted=await adoptSourceDetails(c,order);
    await audit(c,actor.id,AUDIT_ACTIONS.ADOPT_SOURCE_DETAILS,order.id,order.supplier_id,{sequence,previousOrderType:adopted.previousType,orderType:adopted.type});
+   return {ok:true};
+  });
+ });
+
+ app.post<{Params:{id:string}}>('/api/orders/:id/confirm-source-differences',async req=>{
+  requireInternal(req);
+  const {sequence}=z.object({sequence:z.number().int().positive().max(Number.MAX_SAFE_INTEGER)}).strict().parse(req.body);
+  return db.transaction(async c=>{
+   const actor=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
+   const order=await loadOrder(c,req.params.id,actor,true);
+   if(order.order_source!=='aibj')fail(409,'采购自建订单没有来源差异');
+   if(order.status!=='review')fail(409,'仅待核对订单可以确认来源差异');
+   if(Number(order.source_seq)!==sequence)fail(409,'来源版本已变化，请刷新后重新核对');
+   if(Number(order.source_details_accepted_seq)!==Number(order.source_seq))fail(409,'请先核对并采纳本版订单类型与图片');
+   if(!order.source_conflict)return {ok:true};
+   if(order.warnings.includes('来源同步序号存在缺口'))fail(409,'来源同步序号存在缺口，请先向 AIBJ 补查来源');
+   const baseline=(await c.query<{snapshot:Snapshot}>(`SELECT v.snapshot FROM orders o JOIN source_versions v ON v.contract_id=o.source_id
+    WHERE o.id=$1 ORDER BY (v.received_at=o.created_at) DESC,v.received_at,v.seq LIMIT 1`,[order.id])).rows[0];
+   const differences=baseline?sourceConflictDifferences(order.source_snapshot,baseline.snapshot):[];
+   await c.query('UPDATE orders SET source_conflict=false,updated_at=now() WHERE id=$1',[order.id]);
+   await audit(c,actor.id,AUDIT_ACTIONS.CONFIRM_SOURCE_DIFFERENCES,order.id,order.supplier_id,{sequence,differences:differences.map(item=>item.label)});
    return {ok:true};
   });
  });
