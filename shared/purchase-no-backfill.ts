@@ -18,6 +18,8 @@ export type PurchaseNoBackfillPreviewRow={
  status:PurchaseNoBackfillRowStatus;
  reason:string;
  errors:string[];
+ publishEligible?:boolean;
+ publishBlockers?:string[];
 };
 
 export type PurchaseNoBackfillPreview={
@@ -25,6 +27,7 @@ export type PurchaseNoBackfillPreview={
  updateCount:number;
  skipCount:number;
  errorCount:number;
+ publishEligibleCount?:number;
  sheetNames:string[];
  rows:PurchaseNoBackfillPreviewRow[];
 };

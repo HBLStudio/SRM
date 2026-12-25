@@ -64,9 +64,8 @@ export type OrderFilterFieldDef={
 };
 
 export const ORDER_STATUS_FILTER_OPTIONS=[
- '待采购核对',
+ '待下发',
  '待发货',
- '部分发货',
  '已发齐',
  '要求暂停生产',
  '待确认恢复生产',
@@ -98,6 +97,7 @@ export const ORDER_FILTER_FIELDS:readonly OrderFilterFieldDef[]=[
  {field:'totalSilverWeight',label:'总银重',type:'number'},
  {field:'laborFee',label:'工费',type:'number'},
  {field:'versionFee',label:'版费',type:'number'},
+ {field:'sampleFee',label:'样品费',type:'number'},
  {field:'totalAmount',label:'合计',type:'number'},
  {field:'follower',label:'跟单员',type:'person'},
  {field:'notes',label:'供应商备注',type:'text'},
@@ -176,7 +176,8 @@ export function parseOrderFilters(raw:unknown):OrderColumnFilter[]{
    const operator=typeof (item as any).operator==='string'?(item as any).operator.trim() as OrderFilterOperator:'' as OrderFilterOperator;
    if(!ORDER_FILTER_OPERATORS_BY_TYPE[def.type].includes(operator))continue;
    const rawValues=Array.isArray((item as any).values)?(item as any).values:[];
-   const values=rawValues.filter((v:unknown):v is string=>typeof v==='string').map((v:string)=>v.trim().slice(0,200)).filter(Boolean).slice(0,50);
+   const normalized:string[]=rawValues.filter((v:unknown):v is string=>typeof v==='string').map((v:string)=>v.trim().slice(0,200)).filter(Boolean).map((v:string)=>field==='status'&&v==='待采购核对'?'待下发':v);
+   const values=[...new Set<string>(normalized)].slice(0,50);
    const filter:OrderColumnFilter={field,operator,values:isOrderFilterEmptyOperator(operator)?[]:values};
    if(orderFilterHasValue(filter))result.push(filter);
   }

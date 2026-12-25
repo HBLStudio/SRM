@@ -1,5 +1,5 @@
 import {useRef,useState,type FormEvent} from 'react';
-import {Copy,CheckCircle,ChatCircleDots} from '@phosphor-icons/react';
+import {Copy, CircleCheck as CheckCircle, MessageCircleMore as ChatCircleDots} from 'lucide-react';
 import {api,ApiError,qty,time,type Change,type Detail} from './api';
 import {Badge,Feedback,invalidateResource} from './common';
 import {useAuth} from './App';
@@ -37,7 +37,7 @@ export function ChangePanel({change:c,order:o,reload,replyTarget=false}:{change:
 
  async function copy(){
   try{
-   const link=window.location.origin+'/orders/'+o.id;
+   const link=window.location.origin+'/orders?'+new URLSearchParams({reply:o.id});
    await navigator.clipboard.writeText(`【${o.purchaseNo||'采购单号待填写'} / ${o.sku}】${c.status==='resuming'?'请确认恢复生产':cancel?'请暂停生产，并核对取消协商':'请核对订单变更'}。原因：${c.reason}\n登录查看并回复：${link}`);
    setSuccess('文案已复制，请发送微信。实际发出后，再登记“已通知”。');
   }catch{
@@ -46,10 +46,34 @@ export function ChangePanel({change:c,order:o,reload,replyTarget=false}:{change:
  }
 
  return <article id={replyTarget?'supplier-replies':undefined} tabIndex={replyTarget?-1:undefined} className="panel change-panel order-detail-section">
-  <div className="section-head"><h3><ChatCircleDots size={22}/>{cancel?'取消协商':'订单变更'}</h3><Badge tone={['pending','resuming'].includes(c.status)?'amber':'green'}>{STATUS_TEXT[c.status]??c.status}</Badge></div>
+  <div className="section-head">
+   <h3><ChatCircleDots size={22}/>{cancel?'取消协商':'订单变更'}{c.sourceSeq?<small style={{fontWeight:400,marginLeft:6,color:'var(--muted)'}}>（源自尚达 PCM 第 {c.sourceSeq} 版）</small>:null}</h3>
+   <div style={{display:'flex',gap:6,alignItems:'center'}}>
+    {c.escalated48hAt&&['pending','resuming'].includes(c.status)?<Badge tone="danger">超48h已升级</Badge>:c.escalated24hAt&&['pending','resuming'].includes(c.status)?<Badge tone="amber">超24h未确认</Badge>:null}
+    <Badge tone={['pending','resuming'].includes(c.status)?'amber':'green'}>{STATUS_TEXT[c.status]??c.status}</Badge>
+   </div>
+  </div>
   <div className="inset">
    <p className="change-reason">{c.reason}</p>
    <p className="hint">{time(c.createdAt)} 提出</p>
+   {c.changeItems&&c.changeItems.length>0&&<div style={{margin:'8px 0',overflowX:'auto'}}>
+    <table style={{width:'100%',borderCollapse:'collapse',fontSize:14}}>
+     <thead>
+      <tr style={{background:'var(--surface-muted)'}}>
+       <th style={{border:'1px solid var(--line)',padding:'6px 8px',textAlign:'left'}}>变更字段</th>
+       <th style={{border:'1px solid var(--line)',padding:'6px 8px',textAlign:'left'}}>变更前</th>
+       <th style={{border:'1px solid var(--line)',padding:'6px 8px',textAlign:'left'}}>变更后</th>
+      </tr>
+     </thead>
+     <tbody>
+      {c.changeItems.map(item=><tr key={item.field}>
+       <td style={{border:'1px solid var(--line)',padding:'6px 8px',fontWeight:600}}>{item.label}</td>
+       <td style={{border:'1px solid var(--line)',padding:'6px 8px',color:'var(--muted)'}}>{item.before}</td>
+       <td style={{border:'1px solid var(--line)',padding:'6px 8px',fontWeight:600}}>{item.after}</td>
+      </tr>)}
+     </tbody>
+    </table>
+   </div>}
    {cancel?(
     <div className="proposal-summary">
      {c.proposed.cancelQuantity!==undefined?<>

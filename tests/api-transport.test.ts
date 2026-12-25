@@ -4,21 +4,16 @@ import {api,ApiError,thawBusinessRequests} from '../web/api.js';
 import {serializeRequest,requestSchema} from '../shared/serialize.js';
 import {fixture,headers} from './helpers.js';
 import {seedUsers,login} from './fixtures.js';
-import {event} from './events.js';
-import {receiveEvent} from '../server/integration.js';
 
-test('客户端共享序列化结果写入真实订单变更路由后可重读',async()=>{
+test('客户端共享序列化可创建采购订单并保留数量精度',async()=>{
  const f=await fixture();
  try{
   await seedUsers(f.db);const buyer=await login(f.app,'buyer');
-  await receiveEvent(f.db,event(),f.config);
-  const id=(await f.db.query('SELECT id FROM orders')).rows[0].id;
-  await f.app.inject({method:'POST',url:`/api/orders/${id}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-TRANSPORT-001'}});
-  const raw=serializeRequest(`/orders/${id}/changes`,'POST',{kind:'amend',quantity:'80.1250',dueDate:'2026-12-22',requirements:'保留精度',reason:'真实协议回归'});
-  const result=await f.app.inject({method:'POST',url:`/api/orders/${id}/changes`,headers:{...headers(buyer),'content-type':'application/json'},payload:raw});
-  assert.equal(result.statusCode,200);
-  const detail=await f.app.inject({url:`/api/orders/${id}`,headers:headers(buyer)});
-  assert.equal(detail.json().changes[0].proposed.quantity,'80.1250');
+  const raw=serializeRequest('/orders','POST',{number:'PO-TRANSPORT-001',supplierId:'supplier',category:'银',orderType:'大货',sku:'SKU-TRANSPORT',quantity:'80.1250',unit:'件',publishNow:true});
+  const result=await f.app.inject({method:'POST',url:'/api/orders',headers:{...headers(buyer),'content-type':'application/json'},payload:raw});
+  assert.equal(result.statusCode,200,result.body);
+  const detail=await f.app.inject({url:`/api/orders/${result.json().id}`,headers:headers(buyer)});
+  assert.equal(detail.json().effectiveQuantity,'80.1250');
   assert.ok(requestSchema('/suppliers','POST'));
   assert.ok(requestSchema('/suppliers/id/handover','POST'));
   assert.ok(requestSchema('/admin/users/id/reset-password','POST'));

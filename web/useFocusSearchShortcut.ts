@@ -1,4 +1,4 @@
-import {useEffect,type RefObject} from 'react';
+import {useEffect,useRef,type RefObject} from 'react';
 
 export function isFocusSearchShortcut(event:{
  key:string;
@@ -48,13 +48,19 @@ function isLaidOut(element:Element){
 }
 
 export function useFocusSearchOnFind(inputRef:RefObject<HTMLInputElement|null>){
+ const previous=useRef<HTMLElement|null>(null);
  useEffect(()=>{
   const onKeyDown=(event:KeyboardEvent)=>{
    if(!isFocusSearchShortcut(event))return;
    const input=inputRef.current;
    if(!input||!isLaidOut(input))return;
-   const modals=[...document.querySelectorAll('dialog[open],[aria-modal="true"]')].filter(isLaidOut);
+   const modals=[...document.querySelectorAll('dialog[open],[aria-modal="true"],.workbench-popover,.workbench-subpopover,.workbench-context-menu')].filter(isLaidOut);
    if(!canFocusSearchInput(input,Boolean(findBlockingModal(input,modals))))return;
+   const active=document.activeElement;
+   if(active instanceof HTMLElement&&active!==input){
+    if(active.closest('td')&&active.matches('input,textarea,select,[contenteditable=true]'))return;
+    previous.current=active;
+   }
    event.preventDefault();
    input.focus();
    input.select();
@@ -62,4 +68,10 @@ export function useFocusSearchOnFind(inputRef:RefObject<HTMLInputElement|null>){
   window.addEventListener('keydown',onKeyDown,true);
   return()=>window.removeEventListener('keydown',onKeyDown,true);
  },[inputRef]);
+ return ()=>{
+  const target=previous.current;
+  previous.current=null;
+  if(target?.isConnected&&target!==document.body&&isLaidOut(target)&&!target.matches(':disabled'))target.focus();
+  else inputRef.current?.blur();
+ };
 }

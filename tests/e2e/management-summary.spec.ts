@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './e2e-test';
 
 const administrator={id:'test-admin',name:'测试管理员',username:'test-admin',role:'superadmin',supplierId:null,mustChangePassword:false,avatarUrl:null};
 
@@ -32,7 +32,8 @@ test('供应商管理、内部人员权限和系统记录在标题旁显示真�
  await expect(page.getByText('正式业务资料',{exact:true})).toHaveCount(0);
 
  await page.goto('/people');
- await expect(page.locator('.page-status')).toHaveText('采购员 1 人 · 跟单员 0 人 · 管理员 1 人');
+ const groups=page.getByRole('group',{name:'人员分区'});
+ await expect(groups.getByRole('button')).toHaveText(['全部','采购员1 人','跟单员0 人','管理员1 人']);
 
  await page.goto('/records');
  await expect(page.locator('.page-status')).toHaveText('共 1 条 · 当前载入 1 条');
@@ -103,7 +104,7 @@ test('正式接入回执区分接收时状态与订单当前状态，不显示�
  await page.goto('/records');
  await expect(page.getByText('待业务核对（接收时）',{exact:true})).toBeVisible();
  await expect(page.getByRole('table',{name:'采购推送接入回执'})).toBeVisible();
- await expect(page.getByRole('link',{name:'推送单据一'})).toHaveAttribute('href','/orders/order-1');
+ await expect(page.getByRole('link',{name:'推送单据一'})).toHaveAttribute('href','/orders?order=order-1');
  await expect(page.getByText('附件通道联调完成后方可发布',{exact:false})).toHaveCount(0);
 });
 
@@ -116,7 +117,8 @@ test('接入记录刷新失败时保留上次成功读取内容',async({page})=>
  await page.goto('/integration');
  await expect(page.getByRole('heading',{name:'推送单据一'})).toBeVisible();
  failed=true;
- await page.getByRole('button',{name:'刷新'}).click();
+ await page.getByRole('tab',{name:'操作日志'}).click();
+ await page.getByRole('tab',{name:'尚达 PCM 推送接入'}).click();
  await expect(page.getByRole('alert')).toContainText('接入记录暂时无法读取');
  await expect(page.getByRole('heading',{name:'推送单据一'})).toBeVisible();
 });
@@ -147,12 +149,19 @@ test('供应商管理页以表格形式展示档案与登录账号，并在手�
   {id:'supplier-user-2',display_name:'军盛文员',username:'sup00092',role:'supplier',supplier_id:'supplier-1',active:false,must_change_password:true},
   {id:'supplier-user-3',display_name:'向先生',username:'sup01297',role:'supplier',supplier_id:'supplier-2',active:true,must_change_password:true}
  ]}));
- for(const width of [375,768,1024,1440]){
+ for(const width of [320,375,768,1024,1440]){
   await page.setViewportSize({width,height:900});
   await page.goto('/suppliers');
   await expect(page.getByRole('heading',{name:'供应商管理',exact:true})).toBeVisible();
   const table=page.locator('table.supplier-table');
   await expect(table).toBeVisible();
+  if(width===320||width===1440){
+   await page.getByRole('button',{name:'菜单',exact:true}).click();
+   const menu=page.getByRole('menu',{name:'列表菜单'});
+   await expect(menu.getByRole('menuitem',{name:'刷新列表'})).toHaveCount(0);
+   await expect(menu.getByRole('menuitem')).toHaveText(['建立供应商档案','分配供应商账号']);
+   await page.keyboard.press('Escape');
+  }
   if(width===1440){
    for(const header of ['#','供应商','状态','采购负责人','货期','联系方式','登录账号','账号状态']){
     await expect(table.getByRole('columnheader',{name:header,exact:true})).toBeVisible();
@@ -172,11 +181,13 @@ test('供应商管理页以表格形式展示档案与登录账号，并在手�
    await table.getByText('sup00092',{exact:true}).click({button:'right'});
    const accountMenu=page.getByRole('menu',{name:'sup00092的菜单'});
    await expect(accountMenu.getByRole('menuitem',{name:'重置密码'})).toBeVisible();
+   await expect(accountMenu.getByRole('menuitem',{name:'刷新列表'})).toHaveCount(0);
    await page.screenshot({path:'.local/e2e-supplier-table-20261204/supplier-menu-1440.png',fullPage:false});
    await page.keyboard.press('Escape');
    await table.locator('tbody.supplier-group').first().locator('td[rowspan="2"]').first().click({button:'right'});
    await expect(page.getByRole('menuitem',{name:'交接负责人'})).toBeVisible();
    await expect(page.getByRole('menuitem',{name:'重置密码'})).toHaveCount(0);
+   await expect(page.getByRole('menuitem',{name:'刷新列表'})).toHaveCount(0);
    await page.keyboard.press('Escape');
    await expect(table.locator('tbody.supplier-group').nth(2)).toContainText('负责人待核实');
    await expect(table.locator('tbody.supplier-group').nth(2)).toContainText('未分配');
@@ -202,8 +213,9 @@ test('供应商管理页以表格形式展示档案与登录账号，并在手�
  await expect(buyerTable.getByRole('columnheader',{name:'账号状态',exact:true})).toHaveCount(0);
  await expect(buyerTable.getByRole('columnheader',{name:'账号操作',exact:true})).toHaveCount(0);
  await expect(buyerTable.getByRole('columnheader',{name:'操作',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'菜单',exact:true})).toHaveCount(0);
  await buyerTable.locator('tbody td[data-record-field]').first().click({button:'right'});
- await expect(page.getByRole('menu')).toHaveCount(0);
+ await expect(page.getByRole('menu',{name:'列表菜单'})).toHaveCount(0);
 });
 
 
@@ -220,19 +232,19 @@ test('接入与日志读取服务端分页总数，页签切换重置页码和�
   return route.fulfill({json:{items:rows.slice((page-1)*pageSize,page*pageSize),total:rows.length,page,pageSize}});
  });
  await page.goto('/records');
- await expect(page.locator('.page-status')).toHaveText('共 21 条 · 当前载入 20 条');
+ await expect(page.locator('.page-status')).toHaveText('共 21 条 · 当前载入 10 条');
  await page.getByRole('button',{name:'下一页',exact:true}).click();
- await expect(page.getByRole('heading',{name:'推送单据20',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'推送单据10',exact:true})).toBeVisible();
  await page.getByRole('tab',{name:'操作日志',exact:true}).click();
  await expect(page).not.toHaveURL(/page=2/);
- await expect(page.locator('.audit-entry')).toHaveCount(20);
+ await expect(page.locator('.audit-entry')).toHaveCount(10);
  await page.getByRole('searchbox',{name:'搜索操作日志',exact:true}).fill('页外操作');
  await expect(page.locator('.audit-entry')).toHaveCount(1);
  await expect(page.locator('.page-status')).toHaveText('共 1 条 · 当前载入 1 条');
  await page.getByRole('tab',{name:'尚达 PCM 推送接入',exact:true}).click();
  await expect(page.getByRole('searchbox',{name:'搜索接入记录',exact:true})).toHaveValue('');
  await expect(page).not.toHaveURL(/q=/);
- await expect(page.locator('.page-status')).toHaveText('共 21 条 · 当前载入 20 条');
+ await expect(page.locator('.page-status')).toHaveText('共 21 条 · 当前载入 10 条');
 });
 
 test('系统记录工作台支持真实拖选、列宽行高保存和窄屏列表滚动',async({page},info)=>{
@@ -262,8 +274,9 @@ test('系统记录工作台支持真实拖选、列宽行高保存和窄屏列�
  await columnResize.press('ArrowRight');
  await expect(columnResize).toHaveAttribute('aria-valuenow','182');
  const rowResize=table.getByRole('separator',{name:'调整来源单据0行高'});
+ await expect(rowResize).toHaveAttribute('aria-valuenow','56');
  await rowResize.press('ArrowDown');
- await expect(rowResize).toHaveAttribute('aria-valuenow','88');
+ await expect(rowResize).toHaveAttribute('aria-valuenow','64');
  await page.getByRole('button',{name:'字段配置'}).click();
  const fields=page.getByRole('dialog',{name:'字段配置'});
  await expect(fields.getByText('固定显示')).toBeVisible();
@@ -272,7 +285,7 @@ test('系统记录工作台支持真实拖选、列宽行高保存和窄屏列�
  await page.keyboard.press('Escape');
  await page.reload();
  await expect(columnResize).toHaveAttribute('aria-valuenow','182');
- await expect(rowResize).toHaveAttribute('aria-valuenow','88');
+ await expect(rowResize).toHaveAttribute('aria-valuenow','64');
  await expect(table.getByRole('columnheader',{name:'接收凭证'})).toHaveCount(0);
  await expect(table.locator('thead th').nth(3)).toHaveAccessibleName('接收结果');
  await page.getByRole('button',{name:'显示设置'}).click();
@@ -298,6 +311,8 @@ test('系统记录工作台支持真实拖选、列宽行高保存和窄屏列�
 });
 
 test('五个共用工作台在桌面和窄屏均可打开字段配置',async({page},info)=>{
+ await page.route('**/api/contract-notices?**',route=>route.fulfill({json:{total:0,pending:0,items:[],page:1,pageSize:50}}));
+ await page.route('**/api/shipment-exceptions**',route=>route.fulfill({json:{total:0,pending:0,items:[],page:1,pageSize:20}}));
  await page.route('**/api/auth/me',route=>route.fulfill({json:administrator}));
  await page.route('**/api/integration-events**',route=>route.fulfill({json:{items:[],total:0,page:1,pageSize:20}}));
  await page.route('**/api/orders/summary',route=>route.fulfill({json:{supplierNames:['合作中供应商']}}));
@@ -314,8 +329,8 @@ test('五个共用工作台在桌面和窄屏均可打开字段配置',async({pa
    await fieldsButton.click();
    const panel=page.getByRole('dialog',{name:'字段配置'});
    await expect(panel.getByText('固定显示')).toBeVisible();
-   const placement=await panel.evaluate(element=>({screenWidth:innerWidth,documentWidth:document.documentElement.scrollWidth,bounds:element.getBoundingClientRect().toJSON(),background:getComputedStyle(element).backgroundColor}));
-   expect(placement.documentWidth).toBe(width);
+   const placement=await panel.evaluate(element=>({screenWidth:document.body.clientWidth,documentWidth:document.documentElement.scrollWidth,bounds:element.getBoundingClientRect().toJSON(),background:getComputedStyle(element).backgroundColor}));
+   expect(placement.documentWidth).toBeLessThanOrEqual(placement.screenWidth);
    expect(placement.bounds.left).toBeGreaterThanOrEqual(0);
    expect(placement.bounds.right).toBeLessThanOrEqual(placement.screenWidth);
    expect(placement.background).toBe('rgb(255, 255, 255)');

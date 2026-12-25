@@ -272,12 +272,15 @@ test('采购员自建采购订单：采购单号唯一校验、自动计算总�
   });
   assert.equal(finalImg.statusCode,200,finalImg.body);
 
-  // 6. Publish order -> sets purchaseDate = today & dueDate = today + 15
   const pub=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-MANUAL-001'}});
   assert.equal(pub.statusCode,200,pub.body);
   const todayStr=beijingDate();
   assert.equal(pub.json().purchaseDate,todayStr);
-  assert.equal(pub.json().dueDate,computeDueDate(todayStr,15));
+  assert.equal(pub.json().dueDate,'');
+  const downloadBatch=(await f.db.query('SELECT batch_id FROM supplier_dispatch_batch_orders WHERE order_id=$1',[orderId])).rows[0];
+  const supplierSession=await login(f.app,'supplier');
+  const download=await f.app.inject({url:`/api/dispatch-batches/${downloadBatch.batch_id}/download`,headers:headers(supplierSession)});
+  assert.equal(download.statusCode,200);
 
   // Verify auto-calculated fields & image URLs visible to supplier, isolated from supplier2
   const detail=await f.app.inject({url:`/api/orders/${orderId}`,headers:headers(supplier)});
@@ -317,7 +320,7 @@ test('采购员自建采购订单：采购单号唯一校验、自动计算总�
   const okPub=await f.app.inject({method:'POST',url:`/api/orders/${aibjId}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-AIBJ-002'}});
   assert.equal(okPub.statusCode,200,okPub.body);
   assert.equal(okPub.json().number,'PO-AIBJ-002');
-  assert.equal(okPub.json().dueDate,computeDueDate(todayStr,15));
+  assert.equal(okPub.json().dueDate,'');
 
   // Orders export is a real workbook, honors selected fields, and remains tenant-scoped.
   const excelRes=await f.app.inject({url:'/api/orders/export?fields=number,category,requirements,totalAmount&category='+encodeURIComponent('银'),headers:headers(supplier)});

@@ -63,20 +63,22 @@ export function computeTotalSilverWeight(quantity:string|null|undefined,singleSi
  return formatScaled(q*w,12);
 }
 
-/** Auto-calculate 合计 = 采购数量 * 工费 + 版费 */
+/** Auto-calculate 合计 = 采购数量 * 工费 + 版费 + 样品费（如适用） */
 export function computeOrderTotalAmount(
  quantity:string|null|undefined,
  laborFee:string|null|undefined,
- versionFee:string|null|undefined
+ versionFee:string|null|undefined,
+ sampleFee?:string|null
 ):string{
  const q=parseScaled6(quantity);
  if(q===null)return '';
  const labor=parseScaled6(laborFee);
  const version=parseScaled6(versionFee);
- if(labor===null&&version===null)return '';
+ const sample=parseScaled6(sampleFee);
+ if(labor===null&&version===null&&sample===null)return '';
  const prod=q*(labor??0n);
  const ver=(version??0n)*1_000_000n;
- return formatScaled(prod+ver,12);
+ return formatScaled(prod+ver+(sample??0n)*1_000_000n,12);
 }
 
 /** Auto-calculate 最晚交期 = 采购日期 + 供应商货期天数 */
@@ -112,6 +114,7 @@ export const ORDER_EXPORT_FIELDS:readonly ExportFieldDef[]=[
  {key:'totalSilverWeight',label:'总银重',defaultSelected:true},
  {key:'laborFee',label:'工费',defaultSelected:true},
  {key:'versionFee',label:'版费',defaultSelected:true},
+ {key:'sampleFee',label:'样品费',defaultSelected:true},
  {key:'totalAmount',label:'合计',defaultSelected:true},
  {key:'follower',label:'跟单员',defaultSelected:true},
  {key:'notes',label:'供应商备注',defaultSelected:true},
@@ -134,6 +137,7 @@ export const SHIPMENT_EXPORT_FIELDS:readonly ExportFieldDef[]=[
  {key:'totalSilverWeight',label:'总银重',defaultSelected:true},
  {key:'stoneWeight',label:'石头重量',defaultSelected:true},
  {key:'shippedOn',label:'发货日期',defaultSelected:false},
+ {key:'nextShipmentDate',label:'预计下次发货日期',defaultSelected:false},
  {key:'actorName',label:'登记人',defaultSelected:false},
  {key:'note',label:'补充说明',defaultSelected:false}
 ];

@@ -11,6 +11,20 @@ import {probeService, recordWatchStatus, watchOnce} from './prod-watch.mjs';
 import path from 'node:path';
 import {root, releaseBase, atomicJson, readJson, acquireLock, fileHashes, safeRelease, tokenMatches, sha256, validateProductionEnv, verifyRelease} from './release-core.mjs';
 import {pipeName} from './daemon-control.mjs';
+import {checkLoginRelease} from './release-core.mjs';
+
+test('登录专项发布保留线上网页、业务、依赖和迁移，只接受已检查的三个登录文件', () => {
+  const base = {'server/auth.ts':'old','server/config.ts':'original','server/feishu.ts':'initial','dist/index.html':'web','server/orders.ts':'orders','server/migrations/001.sql':'schema','node_modules/runtime':'runtime','build-meta.json':'old-version'};
+  const checked = {'server/auth.ts':'auth','server/config.ts':'config','server/feishu.ts':'feishu'};
+  const candidate = {...base,...checked,'build-meta.json':'new-version'};
+  checkLoginRelease(candidate,base,checked);
+  for (const name of ['dist/index.html','server/orders.ts','server/migrations/001.sql','server/feishu.ts','node_modules/runtime','extra']) {
+    assert.throws(() => checkLoginRelease({...candidate,[name]:'changed'},base,checked),/范围不符/);
+  }
+  const missing = {...candidate};
+  delete missing['server/orders.ts'];
+  assert.throws(() => checkLoginRelease(missing,base,checked),/范围不符/);
+});
 
 const base = path.join(root, '.local', 'release-tool-tests');
 mkdirSync(base, {recursive: true});

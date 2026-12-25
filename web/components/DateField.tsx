@@ -1,14 +1,14 @@
 import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type KeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {CalendarBlank,CaretLeft,CaretRight} from '@phosphor-icons/react';
+import {Calendar as CalendarBlank, ChevronLeft as CaretLeft, ChevronRight as CaretRight} from 'lucide-react';
 import {isValidDate,today} from '../api';
 
-type DateFieldProps={label:string;name?:string;value?:string;defaultValue?:string;onChange?:(value:string)=>void;required?:boolean;readOnly?:boolean;max?:string};
+type DateFieldProps={label:string;name?:string;value?:string;defaultValue?:string;onChange?:(value:string)=>void;required?:boolean;readOnly?:boolean;max?:string;compact?:boolean;errorId?:string};
 const dateValue=(date:Date)=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 const parseDate=(value:string)=>new Date(`${value}T12:00:00`);
 
 /** 基于组件库日期配方，使用 Portal 防裁切、IME 保护与自定义日历，不触发浏览器日期弹层。 */
-export function DateField({label,name,value,defaultValue='',onChange,required,readOnly,max}:DateFieldProps){
+export function DateField({label,name,value,defaultValue='',onChange,required,readOnly,max,compact=false,errorId}:DateFieldProps){
  const id=useId(),root=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null),menuRef=useRef<HTMLDivElement>(null);
  const [local,setLocal]=useState(defaultValue),[open,setOpen]=useState(false),[month,setMonth]=useState(()=>parseDate(today())),[focused,setFocused]=useState(today());
  const [menuStyle,setMenuStyle]=useState<CSSProperties>({});
@@ -36,7 +36,7 @@ export function DateField({label,name,value,defaultValue='',onChange,required,re
    maxHeight:Math.max(0,(flipUp?spaceAbove:spaceBelow)-gap),
    overflow:'auto',
    ...(flipUp?{top:'auto',bottom:window.innerHeight-rect.top+gap}:{top:rect.bottom+gap}),
-   zIndex:100
+   zIndex:2200
   });
  },[]);
 
@@ -87,6 +87,13 @@ export function DateField({label,name,value,defaultValue='',onChange,required,re
   </div>,
   portalTarget
  ):null;
+
+ if(compact){
+  return <div className="date-field is-compact" ref={root} onKeyDown={event=>{if(!event.nativeEvent.isComposing&&event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();close();}}}>
+   <div className="date-input-group"><input id={id} name={name} type="text" inputMode="numeric" placeholder="YYYY-MM-DD" autoComplete="off" aria-label={label} value={current} onChange={event=>change(event.target.value)} readOnly={readOnly} required={required} aria-describedby={errorId} aria-invalid={!!errorId||!valid||!!(max&&current>max)}/><button ref={toggle} type="button" className="icon-button date-field-trigger" aria-label={`选择${label}`} aria-expanded={open} aria-disabled={readOnly} onClick={()=>open?close():show()}><CalendarBlank size={16}/></button></div>
+   {calendar}
+  </div>;
+ }
 
  return <div className="date-field field" ref={root} onKeyDown={event=>{if(!event.nativeEvent.isComposing&&event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();close();}}}>
   <label className="label" htmlFor={id}>{label}{required&&<span className="required-mark" aria-hidden="true"> *</span>}</label>

@@ -33,24 +33,48 @@ test('飞书授权使用公网回调并只为HTTPS公网设置安全状态Cookie
  }finally{await f.close();}
 });
 
-test('本机预览使用本机飞书回调，仅登录预先授权内部人员且状态一次性使用',async()=>{
+test('正式服务须单独启用本机预览，公网飞书登录地址不变',async()=>{
+ const fixtureData=await fixture();
+ const {config,app}=fixtureData;
+ const publicOrigin='https://beta.u622068.nyat.app:53017';
+ const local={headers:{host:'127.0.0.1:4327'},remoteAddress:'127.0.0.1'};
+ try{
+  Object.assign(config,{env:'production',origin:publicOrigin,feishuAppId:'test-app',feishuAppSecret:'test-secret',feishuRedirect:`${publicOrigin}/api/auth/feishu/callback`,feishuLocalPreview:false});
+  assert.equal((await app.inject({...local,url:'/api/auth/options'})).json().feishuLocalPreview,false);
+  assert.equal((await app.inject({...local,url:'/api/auth/feishu/start'})).statusCode,503);
+  config.feishuLocalPreview=true;
+  assert.equal((await app.inject({...local,url:'/api/auth/options'})).json().feishuLocalPreview,true);
+  const external=await app.inject({url:'/api/auth/feishu/start',headers:{host:new URL(publicOrigin).host}});
+  assert.equal(new URL(external.headers.location!).searchParams.get('redirect_uri'),config.feishuRedirect);
+  assert.equal(external.cookies[0].secure,true);
+ }finally{await fixtureData.close();}
+});
+
+for(const mode of ['development','production'] as const)test(`本机预览使用本机飞书回调，仅登录预先授权内部人员且状态一次性使用（${mode}）`,async()=>{
  const f=await fixture();const originalFetch=globalThis.fetch;
  const origin='http://127.0.0.1:4327';const callback=`${origin}/api/auth/feishu/callback`;
- try{await seedUsers(f.db);Object.assign(f.config,{env:'development',origin,feishuAppId:'test-app',feishuAppSecret:'test-secret',feishuRedirect:callback});
- for(const host of ['localhost:4318','localhost:4327','127.0.0.1:4318']){
+ const production=mode==='production';
+ const site=production?'https://beta.u622068.nyat.app:53017':origin;
+ try{await seedUsers(f.db);Object.assign(f.config,{env:mode,origin:site,feishuAppId:'test-app',feishuAppSecret:'test-secret',feishuRedirect:`${site}/api/auth/feishu/callback`,feishuLocalPreview:production});
+ if(!production)for(const host of ['localhost:4318','localhost:4327','127.0.0.1:4318']){
   const preview=await f.app.inject({url:'/api/auth/feishu/start',headers:{host}});
   assert.equal(preview.statusCode,302);
   assert.equal(preview.headers.location,`${origin}/api/auth/feishu/start`);
   assert.equal(preview.headers['set-cookie'],undefined);
  }
- const start=await f.app.inject({url:'/api/auth/feishu/start',headers:{host:'127.0.0.1:4327','x-forwarded-host':'127.0.0.1:4327','x-forwarded-proto':'http'}});
+ const local={host:'127.0.0.1:4327'};
+ const start=await f.app.inject({url:'/api/auth/feishu/start',headers:local,remoteAddress:'127.0.0.1'});
  assert.equal(start.statusCode,302);const authorization=new URL(start.headers.location!);assert.equal(authorization.searchParams.get('redirect_uri'),callback);
- const state=authorization.searchParams.get('state')!;const cookie=start.cookies.find(c=>c.name==='oauth_state')!;assert.equal(Boolean(cookie.secure),false);
+ const state=authorization.searchParams.get('state')!;const cookie=start.cookies.find(c=>c.name==='oauth_state')!;assert.equal(Boolean(cookie.secure),production);
  clearFeishuDirectoryCache();const requests:string[]=[];globalThis.fetch=async(input:any,init)=>{const url=new URL(String(input));requests.push(url.href);if(url.pathname.endsWith('/oauth/token')){assert.equal(JSON.parse(String(init?.body)).redirect_uri,callback);return Response.json({access_token:'controlled-test-token'});}if(url.pathname.endsWith('/user_info'))return Response.json({code:0,data:{union_id:'union-buyer'}});if(url.pathname.endsWith('/tenant_access_token/internal'))return Response.json({code:0,tenant_access_token:'test-tenant-token',expire:7200});if(url.pathname.startsWith('/open-apis/contact/v3/users/'))return Response.json({code:0,data:{user:{union_id:'union-buyer',name:'采购甲',status:{is_activated:true,is_resigned:false,is_frozen:false}}}});throw new Error('Unexpected Feishu request');};
  const url='/api/auth/feishu/callback?state='+state+'&code=test-code';
- const missingState=await f.app.inject({url});assert.equal(missingState.statusCode,400);assert.equal(requests.length,0);
- const r=await f.app.inject({url,headers:{cookie:'oauth_state='+cookie.value}});assert.equal(r.statusCode,302);assert.ok(r.cookies.some(c=>c.name==='session'&&c.httpOnly));const completedRequests=requests.length;assert.ok(completedRequests>2);
- const replay=await f.app.inject({url,headers:{cookie:'oauth_state='+cookie.value}});assert.equal(replay.statusCode,400);assert.equal(requests.length,completedRequests);
+ const missingState=await f.app.inject({url,headers:local,remoteAddress:'127.0.0.1'});assert.equal(missingState.statusCode,400);assert.equal(requests.length,0);
+ const completion={url,remoteAddress:'127.0.0.1',headers:{...local,cookie:'oauth_state='+cookie.value}};
+ const result=await f.app.inject(completion);
+ assert.equal(result.statusCode,302);assert.equal(result.headers.location,production?'/orders':'/');
+ assert.ok(result.cookies.some(entry=>entry.name==='session'&&entry.httpOnly&&Boolean(entry.secure)===production));
+ const completedRequests=requests.length;assert.ok(completedRequests>2);
+ const replay=await f.app.inject(completion);assert.equal(replay.statusCode,400);assert.equal(requests.length,completedRequests);
  }finally{globalThis.fetch=originalFetch;await f.close();}
 });
 

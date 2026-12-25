@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture,headers} from './helpers.js';
-import {seedUsers,login} from './fixtures.js';
+import {seedUsers,login,seedLegacyCancellation} from './fixtures.js';
 import {event,digest} from './events.js';
 import {receiveEvent} from '../server/integration.js';
 import {clearFeishuDirectoryCache,getFeishuDirectoryUsers} from '../server/feishu-directory.js';
@@ -36,14 +36,18 @@ test('订单变更台账与发货批次台账严格按角色和供应商隔离�
   assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o1}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-LIST-1'}})).statusCode,200);
   assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o2}/publish`,headers:headers(buyer2),payload:{purchaseNo:'PO-LIST-2'}})).statusCode,200);
 
+  const orderOneList=await f.app.inject({url:`/api/orders?paged=1&groupByBatch=1&order=${encodeURIComponent(o1)}`,headers:headers(admin)});
+  assert.equal(orderOneList.statusCode,200);
+  assert.deepEqual(orderOneList.json().items.map((item:any)=>item.id),[o1]);
+
   // Create shipment batches on o1 (2 batches) and o2 (1 batch)
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o1}/shipments`,headers:headers(supplier),payload:{quantity:'15',shippedOn:'2026-11-20',note:'第一批',requestKey:'ship-list-req-1'}})).statusCode,200);
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o1}/shipments`,headers:headers(supplier),payload:{quantity:'25',shippedOn:'2026-11-21',note:'第二批',requestKey:'ship-list-req-2'}})).statusCode,200);
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o2}/shipments`,headers:headers(supplier2),payload:{quantity:'10',shippedOn:'2026-11-22',note:'二厂发货',requestKey:'ship-list-req-3'}})).statusCode,200);
+  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o1}/shipments`,headers:headers(supplier),payload:{quantity:'15',shippedOn:'2026-11-20',nextShipmentDate:'2026-11-21',note:'第一批',requestKey:'ship-list-req-1'}})).statusCode,200);
+  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o1}/shipments`,headers:headers(supplier),payload:{quantity:'25',shippedOn:'2026-11-21',nextShipmentDate:'2026-11-24',note:'第二批',requestKey:'ship-list-req-2'}})).statusCode,200);
+  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o2}/shipments`,headers:headers(supplier2),payload:{quantity:'10',shippedOn:'2026-11-22',nextShipmentDate:'2026-11-25',note:'二厂发货',requestKey:'ship-list-req-3'}})).statusCode,200);
 
   // Create changes on o1 and o2
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o1}/changes`,headers:headers(buyer),payload:{kind:'amend',quantity:'90',dueDate:'2026-12-20',requirements:'加急',reason:'客户调期'}})).statusCode,200);
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${o2}/changes`,headers:headers(buyer2),payload:{kind:'cancel',reason:'取消试产'}})).statusCode,200);
+  await seedLegacyCancellation(f.db,o1,'buyer','历史暂停试产');
+  await seedLegacyCancellation(f.db,o2,'buyer2','历史取消试产');
 
   // Shipments isolation & batch numbers
   const adminShips=await f.app.inject({url:'/api/shipments',headers:headers(admin)});
@@ -57,6 +61,9 @@ test('订单变更台账与发货批次台账严格按角色和供应商隔离�
   const buyer2Ships=await f.app.inject({url:'/api/shipments',headers:headers(buyer2)});
   assert.equal(buyer2Ships.json().length,1);
   assert.equal(buyer2Ships.json()[0].orderNumber,'PO-LIST-2');
+  const orderOneShipments=await f.app.inject({url:`/api/shipments?paged=1&order=${encodeURIComponent(o1)}`,headers:headers(admin)});
+  assert.equal(orderOneShipments.statusCode,200);
+  assert.deepEqual(orderOneShipments.json().items.map((shipment:any)=>shipment.orderId),[o1,o1]);
 
   const shipmentWindow=await f.app.inject({url:'/api/shipments?paged=1&page=1&pageSize=20&supplier=%E6%B5%8B%E8%AF%95%E4%BE%9B%E5%BA%94%E5%95%86&shippedFrom=2026-11-21&shippedTo=2026-11-21&sort=shipped_asc',headers:headers(admin)});
   assert.equal(shipmentWindow.statusCode,200);
@@ -79,7 +86,7 @@ test('订单变更台账与发货批次台账严格按角色和供应商隔离�
   const sup1Changes=await f.app.inject({url:'/api/changes',headers:headers(supplier)});
   assert.equal(sup1Changes.json().length,1);
   assert.equal(sup1Changes.json()[0].orderNumber,'PO-LIST-1');
-  assert.equal(sup1Changes.json()[0].kind,'amend');
+  assert.equal(sup1Changes.json()[0].kind,'cancel');
   const buyer2Changes=await f.app.inject({url:'/api/changes',headers:headers(buyer2)});
   assert.equal(buyer2Changes.json().length,1);
   assert.equal(buyer2Changes.json()[0].kind,'cancel');

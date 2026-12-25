@@ -55,12 +55,14 @@ export function ManagementForm({
  done,
  children,
  transform,
+ submitLabel='保存更改',
  onBusyChange
 }:{
  path:string;
  done:()=>void;
  children:ReactNode;
  transform?:(v:any)=>any;
+ submitLabel?:string;
  onBusyChange:(busy:boolean)=>void;
 }){
  const [error,setError]=useState(''),[reqId,setReqId]=useState(''),[busy,setBusy]=useState(false);
@@ -85,5 +87,5 @@ export function ManagementForm({
    setBusy(false);onBusyChange(false);
   }
  }
- return <form className="form-stack" onSubmit={submit}>{children}<Feedback error={error} requestId={reqId}/><button className="button primary full" disabled={busy}>{busy?'正在保存…':'保存更改'}</button></form>;
+ return <form className="form-stack" onSubmit={submit}>{children}<Feedback error={error} requestId={reqId}/><button className="button primary full" disabled={busy}>{busy?'正在保存…':submitLabel}</button></form>;
 }

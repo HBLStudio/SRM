@@ -5,7 +5,7 @@ import {AlignLeft,Calculator,CalendarDays,CircleDot,CircleHelp,Combine,Hash,Imag
 const columnTypes={
  category:'status',orderType:'status',status:'status',unit:'status',material:'status',style:'status',
  supplier:'text',follower:'person',purchaseDate:'time',dueDate:'time',productImage:'image',finalImage:'image',
- effectiveQuantity:'number',shippedQuantity:'number',remainingQuantity:'number',silverPrice:'number',stoneWeight:'number',singleSilverWeight:'number',totalSilverWeight:'number',laborFee:'number',versionFee:'number',totalAmount:'number',
+ effectiveQuantity:'number',shippedQuantity:'number',remainingQuantity:'number',silverPrice:'number',stoneWeight:'number',singleSilverWeight:'number',totalSilverWeight:'number',laborFee:'number',versionFee:'number',sampleFee:'number',totalAmount:'number',
 } as const;
 const typeIcons={text:AlignLeft,status:CircleDot,person:UserRound,time:CalendarDays,image:Image,number:Hash};
 
@@ -20,12 +20,12 @@ const meanings:Record<string,string>={
  category:'订单归属的品类：银、非银、金货或易发配件。',
  orderType:'区分大货和样品。',
  supplier:'这笔订单对应的供货方。未匹配时显示「待关联供应商」。',
- purchaseDate:'采购订单下发后记录的采购日期。未记录时显示「待下发」。',
+ purchaseDate:'下发给供应商时记录的采购日期。尚未下发时显示「待下发」，已下发但没有日期时显示「未记录」。',
  dueDate:'订单当前约定的最晚交货日期。未填写时留空。',
  sku:'用于识别订单产品的 SKU。未填写时留空。',
- productImage:'用于识别订单产品的图片，对应尚达 PCM 下发资料的「产品图」。不使用最终确认图片补位。',
+ productImage:'用于识别订单产品的图片。普通本地生产单取「产品图」，非本地单和历史资料取合同「产品图」；不使用最终确认图片补位。',
  requirements:'供应商执行订单所需的工艺、包装或品质等要求。尚达 PCM 来源订单显示当前采用的生产要求；缺失或清空时显示「未填写」。',
- finalImage:'供供应商确认的图片，对应尚达 PCM 下发资料的「最终确认图片」。不使用产品图片补位。',
+ finalImage:'供供应商确认的图片。普通本地生产单取「最终确认图片」，设计开发单或来源标记从 CAD 同步时取同步的「CAD图」，非本地单和历史资料取「CAD图」；不使用产品图片、LOGO 或包装图补位。',
  effectiveQuantity:'当前应交的采购数量。已生效的数量变更反映在这一列。缺失显示「待核对」，明确的零值保留。',
  shippedQuantity:'本订单在「发货记录」中各批次正式登记的发货数量合计。没有正式发货记录时显示 0。',
  remainingQuantity:'本订单当前仍需交付的数量。',
@@ -38,6 +38,7 @@ const meanings:Record<string,string>={
  totalSilverWeight:'这笔订单的银重合计。',
  laborFee:'供应商订单资料中的工费。',
  versionFee:'供应商订单资料中的版费。',
+ sampleFee:'供应商订单资料中的样品费。',
  totalAmount:'供应商订单的金额合计。',
  follower:'订单资料中记录的跟单员。',
  notes:'给供应商查看的订单备注。',
@@ -46,8 +47,8 @@ const meanings:Record<string,string>={
 
 const formulas:Partial<Record<string,{expression:string;note?:string}>>={
  dueDate:{
-  expression:'最晚交期 = 采购日期 + 货期天数',
-  note:'下发给供应商时，若供应商档案已配置货期天数则按此公式自动计算；未配置时沿用已填交期，尚达 PCM 来源未填交期且有货期天数时按来源货期补算。',
+  expression:'最晚交期 = 供应商首次下载日期或本款最近一次变更确认日期 + 货期天数',
+  note:'未变更按首次下载日期，已变更按供应商确认最新变更的日期。未下载、变更待确认或缺少货期时留空。重复下载不顺延。',
  },
  totalSilverWeight:{
   expression:'总银重 = 采购数量 × 单个银重',
@@ -90,11 +91,12 @@ export function OrderColumnHelp({id,label,editable,canEditField,onSelect}:{id:st
    const rect=trigger.current?.getBoundingClientRect();if(!rect)return;
    if(activeCloser&&activeCloser!==closeRef.current)activeCloser();
    activeCloser=closeRef.current;
-   const inset=8,gap=6,width=Math.min(368,window.innerWidth-inset*2);
+   const viewport=document.body.clientWidth;
+   const inset=8,gap=6,width=Math.min(368,viewport-inset*2);
    const below=window.innerHeight-rect.bottom-inset-gap,above=rect.top-inset-gap;
    const minHeight=formulas[id]||textRules[id]?380:270;
    const flip=below<minHeight&&above>below;
-   setPosition({left:Math.max(inset,Math.min(rect.left,window.innerWidth-width-inset)),...(flip?{bottom:window.innerHeight-rect.top+gap}:{top:rect.bottom+gap}),maxHeight:Math.max(0,flip?above:below)});
+   setPosition({left:Math.max(inset,Math.min(rect.left,viewport-width-inset)),...(flip?{bottom:window.innerHeight-rect.top+gap}:{top:rect.bottom+gap}),maxHeight:Math.max(0,flip?above:below)});
   },350);
  };
  const leave=()=>{cancelTimer();timer.current=setTimeout(close,150);};
@@ -118,7 +120,7 @@ export function OrderColumnHelp({id,label,editable,canEditField,onSelect}:{id:st
     {formula&&<div><dt><Calculator size={14} aria-hidden="true"/>计算公式</dt><dd><div className="order-help-formula">{formula.expression}</div>{formula.note&&<p>{formula.note}</p>}</dd></div>}
     {textRule&&<div><dt><Combine size={14} aria-hidden="true"/>文本组合规则</dt><dd><div className="order-help-formula order-help-rule">{textRule.rules.map(line=><span key={line}>{line}</span>)}</div>{textRule.note&&<p>{textRule.note}</p>}</dd></div>}
     <div><dt><UsersRound size={14} aria-hidden="true"/>谁可编辑</dt><dd>{canEditField?<><span className="order-help-badge">本单采购负责人</span> <span className="order-help-badge">系统管理员</span> <span className="order-help-badge">超级管理员</span></>:'不能在采购订单列表直接修改。'}</dd></div>
-    <div><dt><Workflow size={14} aria-hidden="true"/>可编辑状态</dt><dd>{canEditField?<><span className="order-help-badge">待采购核对</span><p>{id==='number'?'自建和尚达 PCM 来源订单均可填写；下发后只读。':'仅自建订单；尚达 PCM 来源订单以及已下发订单不可在此修改。'}</p></>:'所有状态均为只读。'}</dd></div>
+    <div><dt><Workflow size={14} aria-hidden="true"/>可编辑状态</dt><dd>{canEditField?<><span className="order-help-badge">待下发</span><p>{id==='number'?'自建和尚达 PCM 来源订单均可填写；下发后只读。':'仅自建订单；尚达 PCM 来源订单以及已下发订单不可在此修改。'}</p></>:'所有状态均为只读。'}</dd></div>
    </dl>
   </div>,document.body)}
  </>;

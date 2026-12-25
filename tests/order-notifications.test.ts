@@ -49,6 +49,7 @@ test('通知与对应订单列表同口径，按角色隔离，并随协商和�
   assert.deepEqual(summary.json().metrics,{total:6,review:1,pendingShip:4,replies:4,overdue:1,complete:1});
   assert.deepEqual(buyerNotices.items.map(item=>item.orderId).sort(),['amend','hidden-resume','notified-resume','review']);
   assert.deepEqual(buyerNotices.items.find(item=>item.orderId==='amend')?.reasons,['待协商回复','来源差异待核对','逾期未发齐']);
+  assert.deepEqual(buyerNotices.items.find(item=>item.orderId==='review')?.reasons,['待下发','待协商回复','来源差异待核对']);
   const supplierNotices=await notices(supplier);
   assert.deepEqual(supplierNotices,{
    total:2,items:[

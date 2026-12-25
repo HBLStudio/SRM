@@ -1,4 +1,4 @@
-import {test,expect,type Route} from '@playwright/test';
+import {test,expect,type Route} from './e2e-test';
 
 function pageResult(route:Route,rows:any[]){
  const query=new URL(route.request().url()).searchParams;
@@ -13,41 +13,41 @@ const admin={id:'super',name:'测试超管',username:'super',role:'superadmin',s
 const buyer={id:'buyer-1',name:'测试采购',username:'buyer-1',role:'buyer',supplierId:null,mustChangePassword:false,avatarUrl:null};
 test.beforeEach(async({page})=>{
  await page.route('**/api/orders/notifications',route=>route.fulfill({json:{total:0,items:[]}}));
+ await page.route('**/api/contract-notices?**',route=>route.fulfill({json:{total:0,pending:0,items:[]}}));
+ await page.route('**/api/shipment-exceptions?**',route=>route.fulfill({json:{total:0,pendingCount:0,items:[]}}));
  await page.route('**/api/orders/summary',route=>route.fulfill({json:{metrics:{total:0,review:0,pendingShip:0,replies:0,overdue:0,complete:0},attention:[],attentionTotal:0,supplierNames:[]}}));
 });
 
-test('变更记录台账支持状态筛选、搜索与跳转订单详情',async({page})=>{
+test('变更记录台账只显示合同变更并可定位本款订单',async({page})=>{
  await page.route('**/api/auth/me',route=>route.fulfill({json:buyer}));
- await page.route('**/api/changes?**',route=>route.fulfill({json:pageResult(route,[
-  {id:'c1',orderId:'o1',orderNumber:'PO-CHG-1',sku:'SKU-A',unit:'件',supplierName:'军盛饰品',buyerName:'测试采购',actorName:'测试采购',productionState:'pause_requested',orderStatus:'published',effectiveQuantity:'100',shippedQuantity:'20',kind:'cancel',status:'pending',before:{quantity:'100'},proposed:{revision:1},reason:'客户要求暂缓生产',createdAt:'2026-11-26T02:00:00.000Z',notifiedAt:null,receivedAt:null,resolvedAt:null,resumeNotifiedAt:null,resumeReceivedAt:null},
-  {id:'c2',orderId:'o2',orderNumber:'PO-CHG-2',sku:'SKU-B',unit:'件',supplierName:'华兴工艺',buyerName:'测试采购',actorName:'测试采购',productionState:'normal',orderStatus:'published',effectiveQuantity:'80',shippedQuantity:'0',kind:'amend',status:'accepted',before:{quantity:'100',dueDate:'2026-12-01'},proposed:{quantity:'80',dueDate:'2026-12-10',revision:1},reason:'数量调整为80件',createdAt:'2026-11-25T02:00:00.000Z',notifiedAt:'2026-11-25T02:10:00.000Z',receivedAt:'2026-11-25T02:15:00.000Z',resolvedAt:'2026-11-25T03:00:00.000Z',resumeNotifiedAt:null,resumeReceivedAt:null}
+ await page.route('**/api/contract-notices?**',route=>route.fulfill({json:pageResult(route,[
+  {id:'c2',orderId:'o2',purchaseNo:'PO-CHG-2',sku:'SKU-B',supplier:'华兴工艺',issuedAt:'2026-11-25T02:00:00.000Z',seconds:null,changes:[{label:'采购数量',before:'100',after:'80'}]}
  ])}));
  await page.goto('/changes');
- await expect(page.getByRole('heading',{name:'变更记录',exact:true})).toBeVisible();
- await expect(page.getByText(/正处于暂停生产阶段/)).toBeVisible();
- const rows=page.getByRole('table',{name:'变更记录明细表'}).locator('tbody tr');
- await expect(rows).toHaveCount(2);
- await page.getByRole('button',{name:'暂停生产中',exact:true}).click();
+ const rows=page.getByRole('table',{name:'合同变更记录'}).locator('tbody tr');
  await expect(rows).toHaveCount(1);
- await expect(page.getByText('客户要求暂缓生产')).toBeVisible();
- await page.getByRole('button',{name:'已生效',exact:true}).click();
- await expect(rows).toHaveCount(1);
- await expect(page.getByText('数量调整为80件')).toBeVisible();
+ await expect(page.getByText('采购数量 100 → 80')).toBeVisible();
+ await expect(page.getByText('协商与取消')).toHaveCount(0);
+ await expect(rows.getByRole('link',{name:'PO-CHG-2'})).toHaveAttribute('href','/orders?order=o2');
  await page.screenshot({path:'.local/screenshots/changes-ledger-1440.png',fullPage:false});
 });
 
-test('发货记录展示真实发货批次明细并支持搜索',async({page})=>{
+test('发货记录按 SKU 列明出货单号并支持搜索',async({page})=>{
  await page.route('**/api/auth/me',route=>route.fulfill({json:buyer}));
  await page.route('**/api/shipments?**',route=>route.fulfill({json:pageResult(route,[
-  {id:'s2',orderId:'o1',orderNumber:'PO-SHIP-1',sku:'SKU-R1',unit:'件',supplierName:'军盛饰品',buyerName:'测试采购',quantity:'30',shippedOn:'2026-11-25',note:'顺丰单号SF123',actorName:'军盛文员',createdAt:'2026-11-25T08:00:00.000Z',batchNo:2,orderEffectiveQuantity:'100',orderShippedQuantity:'50'},
-  {id:'s1',orderId:'o1',orderNumber:'PO-SHIP-1',sku:'SKU-R1',unit:'件',supplierName:'军盛饰品',buyerName:'测试采购',quantity:'20',shippedOn:'2026-11-20',note:'首批出货',actorName:'军盛文员',createdAt:'2026-11-20T08:00:00.000Z',batchNo:1,orderEffectiveQuantity:'100',orderShippedQuantity:'50'}
+  {id:'s2',shipmentNo:'SHIP-002',orderId:'o1',orderNumber:'PO-SHIP-1',sku:'SKU-R1',unit:'件',supplierName:'军盛饰品',buyerName:'测试采购',quantity:'30',shippedOn:'2026-11-25',note:'顺丰单号SF123',actorName:'军盛文员',createdAt:'2026-11-25T08:00:00.000Z',batchNo:2,orderEffectiveQuantity:'100',orderShippedQuantity:'50'},
+  {id:'s1',shipmentNo:'SHIP-001',orderId:'o1',orderNumber:'PO-SHIP-1',sku:'SKU-R1',unit:'件',supplierName:'军盛饰品',buyerName:'测试采购',quantity:'20',shippedOn:'2026-11-20',note:'首批出货',actorName:'军盛文员',createdAt:'2026-11-20T08:00:00.000Z',batchNo:1,orderEffectiveQuantity:'100',orderShippedQuantity:'50'}
  ])}));
  await page.goto('/shipments');
- await expect(page.locator('.page-status')).toContainText('当前载入 2 批');
- await expect(page.getByText('第2批',{exact:true})).toBeVisible();
+ await expect(page.getByRole('group',{name:'发货明细范围'}).locator('.filter-count')).toHaveText('2');
+ await expect(page.locator('.shipment-table tbody tr')).toHaveCount(2);
+ await expect(page.getByText('SHIP-002',{exact:true})).toBeVisible();
+ await expect(page.getByText('SHIP-001',{exact:true})).toBeVisible();
+ await expect(page.locator('.shipment-table')).not.toContainText(/第\s*\d+\s*批/);
  await expect(page.getByText('顺丰单号SF123',{exact:true})).toBeVisible();
  await page.getByRole('searchbox',{name:'搜索发货批次'}).fill('顺丰');
  await expect(page.locator('.shipment-table tbody tr')).toHaveCount(1);
+ await expect(page.locator('.shipment-table tbody tr')).toContainText('SHIP-002');
  await page.screenshot({path:'.local/screenshots/shipments-batches-1440.png',fullPage:false});
 });
 
@@ -65,7 +65,8 @@ test('供应商管理合并供应商账号，切换供应商不重复拉取采�
  await page.goto('/suppliers');
  await expect(page.getByText('sup-a-01',{exact:true})).toBeVisible();
  await page.screenshot({path:'.local/screenshots/suppliers-merged-1440.png',fullPage:false});
- await page.getByRole('button',{name:'分配供应商账号',exact:true}).click();
+ await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'分配供应商账号',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'分配供应商账号',exact:true});
  const supplierSelect=dialog.getByRole('combobox',{name:'所属供应商'});
  await supplierSelect.click();await dialog.getByRole('option',{name:'供应商甲',exact:true}).click();
@@ -89,17 +90,18 @@ test('移除工作台后内部首页直达采购订单，并展示尚达SRM名�
 
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/');
- await expect(page).toHaveTitle('尚达SRM');
- await expect(page.locator('.sign-in-brand')).toContainText('尚达SRM');
+ await expect(page).toHaveTitle('尚达 SRM | 登录');
+ await expect(page.locator('.sign-in-topbar')).toContainText('尚达 SRM');
  await page.screenshot({path:testInfo.outputPath('srm-login-1440.png'),fullPage:false});
 
  role='buyer';
  await page.goto('/');
  await expect(page).toHaveURL(/\/orders$/);
- await expect(page).toHaveTitle('尚达SRM');
- await expect(page.locator('.sidebar .brand-copy')).toHaveText('尚达SRM');
+ await expect(page).toHaveTitle('尚达 SRM | 采购订单');
+ await expect(page.locator('.sidebar .brand-copy')).toHaveText('尚达 SRM');
  await expect(page.locator('.sidebar')).not.toContainText('供应商协作');
- await expect(page.locator('.sidebar')).not.toContainText('工作台');
+ for(const name of ['收货工作台','收货记录'])await expect(page.locator('.sidebar').getByRole('link',{name,exact:true})).toBeVisible();
+ await expect(page.locator('.sidebar').getByRole('link',{name:/超发与短缺审批|退货工作台|退货记录/})).toHaveCount(0);
  await expect(page.getByRole('link',{name:'工作台',exact:true})).toHaveCount(0);
  await expect(page.getByRole('link',{name:'采购订单',exact:true})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('srm-buyer-1440.png'),fullPage:false});
@@ -115,9 +117,11 @@ test('移除工作台后内部首页直达采购订单，并展示尚达SRM名�
  role='supplier';
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/');
- await expect(page).toHaveURL(/\/replies$/);
- await expect(page.locator('.sidebar .brand-copy')).toHaveText('尚达SRM');
- await expect(page.locator('.sidebar')).not.toContainText('工作台');
+ await expect(page).toHaveURL(/\/orders$/);
+ await expect(page).toHaveTitle('尚达 SRM | 我的订单');
+ await expect(page.getByText('待我回复')).toHaveCount(0);
+ await expect(page.locator('.sidebar .brand-copy')).toHaveText('尚达 SRM');
+ await expect(page.getByRole('navigation',{name:'主导航'}).getByRole('link')).toHaveText(['我的订单','变更记录','发货记录','发货工作台']);
  await expect(page.locator('.sidebar')).not.toContainText('供应商协作');
 });
 
@@ -127,11 +131,11 @@ test('发货与变更记录按服务端总数翻页，搜索会回到第一页�
  const shipments=Array.from({length:21},(_,i)=>({id:`s${i}`,orderId:`o${i}`,orderNumber:`PO-SHIP-${i}`,sku:i===20?'页外目标':'普通产品',unit:'件',supplierName:'测试供应商',buyerName:'测试采购',quantity:'1',shippedOn:'2026-11-25',note:'',actorName:'文员',createdAt:'2026-11-25T08:00:00.000Z',batchNo:1,orderEffectiveQuantity:'1',orderShippedQuantity:'1'}));
  const changes=Array.from({length:21},(_,i)=>({id:`c${i}`,orderId:`o${i}`,orderNumber:`PO-CHANGE-${i}`,sku:i===20?'页外目标':'普通产品',unit:'件',supplierName:'测试供应商',buyerName:'测试采购',actorName:'测试采购',kind:'amend',status:'pending',before:{quantity:'1'},proposed:{quantity:'2'},reason:'订单调整',createdAt:'2026-11-25T08:00:00.000Z'}));
  await page.route('**/api/shipments?**',route=>route.fulfill({json:pageResult(route,shipments)}));
- await page.route('**/api/changes?**',route=>route.fulfill({json:pageResult(route,changes)}));
+ await page.route('**/api/contract-notices?**',route=>route.fulfill({json:pageResult(route,changes.map(row=>({...row,purchaseNo:row.orderNumber,supplier:row.supplierName,issuedAt:row.createdAt,seconds:null,changes:[{label:'采购数量',before:'1',after:'2'}]})))}));
  for(const [path,searchName,rowSelector] of [['/shipments','搜索发货批次','.shipment-table tbody tr'],['/changes','搜索变更记录','.record-workbench-table tbody tr']]){
   await page.goto(path);
   await expect(page.locator(rowSelector)).toHaveCount(20);
-  await expect(page.locator('.page-status')).toContainText('共 21');
+  await expect(page.locator('.table-foot')).toContainText('共 21');
   await page.getByRole('button',{name:'下一页',exact:true}).click();
   await expect(page.locator(rowSelector)).toHaveCount(1);
   const input=page.getByRole('searchbox',{name:searchName,exact:true});

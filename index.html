@@ -1,2 +1,18 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#3a0f1e"/><link rel="icon" href="/favicon.ico" sizes="any"/><link rel="icon" type="image/svg+xml" href="/brand/srm-app-icon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="/brand/srm-app-icon-32.png"/><link rel="icon" type="image/png" sizes="16x16" href="/brand/srm-app-icon-16.png"/><link rel="apple-touch-icon" href="/brand/srm-app-icon-256.png"/><title>尚达SRM</title></head><body><div id="root"></div><script type="module" src="/web/main.tsx"></script></body></html>
+<html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#ffffff"/><link rel="icon" type="image/svg+xml" href="/brand/srm-app-icon.svg"/><link rel="icon" type="image/png" sizes="32x32" href="/brand/srm-app-icon-32.png"/><link rel="icon" type="image/png" sizes="16x16" href="/brand/srm-app-icon-16.png"/><link rel="shortcut icon" href="/favicon.ico"/><link rel="apple-touch-icon" href="/brand/srm-app-icon-256.png"/><title>尚达 SRM | 采购订单</title></head>
+<body style="margin:0">
+ <div id="root">
+  <style>
+   @keyframes wait-for-startup { from, to { visibility:hidden } }
+   #startup-retry.waiting { animation:wait-for-startup 8s }
+  </style>
+  <div style="display:grid;min-height:100dvh;place-items:center;font:14px system-ui,sans-serif;color:#373c43;background:white;text-align:center">
+   <div style="min-height:220px">
+    <strong style="display:flex;align-items:center;justify-content:center;gap:12px;font-size:22px"><img src="/brand/srm-app-icon.svg" alt="" width="36" height="36"/>尚达 SRM</strong>
+    <p id="startup-status" role="status" style="margin:40px 0 14px">正在打开页面…</p>
+    <a id="startup-retry" class="waiting" style="color:#127a5f;text-decoration:underline" href="">重新加载</a>
+   </div>
+  </div>
+ </div>
+ <script type="module" src="/web/startup.ts"></script>
+</body></html>

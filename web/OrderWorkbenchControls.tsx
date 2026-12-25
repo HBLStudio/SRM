@@ -1,4 +1,5 @@
 import {useMemo,useRef,useState,type ReactNode} from 'react';
+import {useWorkbenchDisplay} from './useWorkbenchDisplay';
 import {
  AlignLeft,ArrowDown,ArrowUp,CalendarDays,Check,ChevronDown,CircleDot,CircleHelp,
  Filter,GitBranch,Hash,Image as ImageIcon,MoveDown,MoveUp,Plus,Search,SlidersHorizontal,
@@ -55,6 +56,7 @@ type WorkbenchFilterConfig={
  uniqueFields?:boolean;
  scope?:ReactNode;
  scopeCount?:number;
+ includesSearch?:boolean;
  options?:OrderFilterDynamicOptions;
 };
 
@@ -258,7 +260,7 @@ function FiltersPanel({config}:{config:WorkbenchFilterConfig}){
  const {fields,scope,uniqueFields}=config;
  const [rows,setRows]=useState(config.rows);
  const [logic,setLogic]=useState<OrderFilterLogic>(config.logic??'and');
- const totalActive=config.rows.length+(config.scopeCount??0);
+ const canClear=config.includesSearch||config.rows.length>0||Boolean(config.scopeCount);
  const nextField=fields.find(item=>!rows.some(row=>row.field===item.field)&&item.type!=='image')??(uniqueFields?undefined:fields[0]);
 
  const applyRows=(nextRows:OrderColumnFilter[],nextLogic=logic)=>{
@@ -283,11 +285,11 @@ function FiltersPanel({config}:{config:WorkbenchFilterConfig}){
  return <div className="wb-panel-shell">
   <header className="wb-panel-head">
    <strong className="wb-panel-title">设置筛选条件<span className="wb-help-icon" title="筛选条件会实时应用到当前列表"><CircleHelp size={14} aria-hidden="true"/></span></strong>
-   {totalActive>0&&<button type="button" className="wb-clear-danger" onClick={clearAll}>清除</button>}
+   {canClear&&<button type="button" className="wb-clear-danger" title={config.includesSearch?'清除搜索和筛选条件':'清除筛选条件'} onClick={clearAll}>清除</button>}
   </header>
   <div className="wb-panel-body">
    {scope&&<div className="wb-scope-block" role="group" aria-label="当前筛选范围">
-    <p className="wb-scope-caption">同时满足以下范围</p>
+    <p className="wb-scope-caption">同时满足以下范围{config.includesSearch?'（搜索词不计入筛选数量）':''}</p>
     {scope}
    </div>}
    {rows.length>1&&<div className="wb-logic-row">
@@ -300,7 +302,7 @@ function FiltersPanel({config}:{config:WorkbenchFilterConfig}){
      const def=fields.find(item=>item.field===row.field);
      if(!def)return null;
      const needsValue=!isOrderFilterEmptyOperator(row.operator)&&def.type!=='image';
-     return <div key={index} className={`wb-filter-row${needsValue?'':' is-unary'}`}>
+      return <div key={index} className={`wb-filter-row${needsValue?'':' is-unary'}${row.operator==='between'?' is-between':''}`}>
       <FieldPicker value={def.field} fields={fields} disabledFields={uniqueFields?rows.map(item=>item.field):undefined} ariaLabel={`第 ${index+1} 条筛选字段`} onChange={nextField=>{
        const nextDef=fields.find(item=>item.field===nextField);
        if(!nextDef||nextDef===def)return;
@@ -315,6 +317,7 @@ function FiltersPanel({config}:{config:WorkbenchFilterConfig}){
        applyRows(rows.map((item,idx)=>idx===index?{...item,values:nextValues}:item));
       }}/></div>}
       <button type="button" className="workbench-icon-button wb-remove-btn" aria-label={`删除第 ${index+1} 条筛选条件`} title="删除条件" onClick={()=>applyRows(rows.filter((_,idx)=>idx!==index))}><X size={14}/></button>
+       {needsValue&&!orderFilterHasValue(row)&&<span className="wb-filter-pending">{row.operator==='between'?'请补全起止范围，条件尚未生效':'待填写，条件尚未生效'}</span>}
      </div>;
     })}
    </div>
@@ -375,7 +378,8 @@ function SortPanel({config}:{config:WorkbenchSortConfig}){
 }
 
 export function WorkbenchConditions({filter,sort}:{filter:WorkbenchFilterConfig;sort:WorkbenchSortConfig}){
- return <WorkbenchFilterSort filterCount={filter.rows.length+(filter.scopeCount??0)} sortCount={sort.keys.length} filterWidth={492} sortWidth={412} filter={<FiltersPanel config={filter}/>} sort={<SortPanel config={sort}/>}/>;
+ const applied=filter.rows.filter(orderFilterHasValue).length+(filter.scopeCount??0);
+ return <WorkbenchFilterSort filterCount={applied} sortCount={sort.keys.length} filterWidth={492} sortWidth={412} filter={<FiltersPanel config={filter}/>} sort={<SortPanel config={sort}/>}/>;
 }
 
 export function WorkbenchSearchCondition({search,onChange}:{search:string;onChange:(value:string)=>void}){
@@ -389,10 +393,10 @@ export function WorkbenchSearchCondition({search,onChange}:{search:string;onChan
 
 export function OrderFilterSort({controls}:{controls:OrderListControls}){
  const {search,status,filterLogic,legacyFilters:{contractType},update}=controls;
- const scopeCount=Number(Boolean(search))+Number(status!=='全部')+Number(Boolean(contractType));
+ const scopeCount=Number(status!=='全部')+Number(Boolean(contractType));
  return <WorkbenchConditions filter={{fields:orderFilterFieldsForRole(controls.supplier),rows:mergedFilters(controls),logic:filterLogic,allowOr:true,options:controls.options,
   onChange:(rows,logic)=>commitFilters(controls,rows,logic),onClear:()=>update({q:'',searchScope:'',status:'',filters:'',filterLogic:'',supplier:'',category:'',orderType:'',contractType:''}),scopeCount,
-  scope:scopeCount>0&&<>
+  includesSearch:Boolean(search),scope:(Boolean(search)||scopeCount>0)&&<>
    {search&&<WorkbenchSearchCondition search={search} onChange={q=>update({q})}/>}
    {status!=='全部'&&<div className="wb-scope-row">
     <span className="wb-scope-label">状态范围</span><span className="wb-scope-op">等于</span><span className="wb-scope-value">{status}</span>
@@ -409,9 +413,19 @@ export function OrderDisplayControls({scrollMode,onScrollModeChange,horizontalSc
  scrollMode:OrderScrollMode;onScrollModeChange:(value:OrderScrollMode)=>void;horizontalScrollbarPosition:OrderHorizontalScrollbarPosition;onHorizontalScrollbarPositionChange:(value:OrderHorizontalScrollbarPosition)=>void;hasCustomRowHeights:boolean;onResetRowHeights:()=>void;
 }){
  const scrollChoices:Array<{value:OrderScrollMode;label:string}>=[{value:'page',label:'整页'},{value:'list',label:'列表'}];
+ const {display,update}=useWorkbenchDisplay();
+ const heights=[['auto','自动'],[56,'紧凑'],[80,'标准'],[104,'宽松']] as const;
  const hBarChoices:Array<{value:OrderHorizontalScrollbarPosition;label:string}>=[{value:'top',label:'顶部'},{value:'bottom',label:'底部'}];
  return <OrderWorkbenchPopover label="显示设置" align="right" width={276} icon={<SlidersHorizontal size={15} aria-hidden="true"/>}>
   <div className="wb-display-panel">
+    <strong className="wb-display-scope">本账号的所有工作台共用</strong>
+    <fieldset className="wb-display-group">
+     <legend>默认行高</legend>
+     <div className="wb-display-options wb-display-heights">
+      {heights.map(([value,label])=><button key={value} type="button" aria-pressed={display.rowHeight===value} className={`wb-display-option${display.rowHeight===value?' is-selected':''}`} onClick={()=>update({rowHeight:value})}>{label}</button>)}
+     </div>
+     {hasCustomRowHeights&&<span className="wb-height-hint">手动调整过的行保留原高度</span>}
+    </fieldset>
    <fieldset className="wb-display-group">
     <legend>滚动方式</legend>
     <div className="wb-display-options wb-display-options-2">
@@ -424,7 +438,7 @@ export function OrderDisplayControls({scrollMode,onScrollModeChange,horizontalSc
      {hBarChoices.map(choice=><button key={choice.value} type="button" aria-pressed={horizontalScrollbarPosition===choice.value} className={`wb-display-option${horizontalScrollbarPosition===choice.value?' is-selected':''}`} onClick={()=>onHorizontalScrollbarPositionChange(choice.value)}>{choice.label}</button>)}
     </div>
    </fieldset>}
-   {hasCustomRowHeights&&<button type="button" className="workbench-add" onClick={onResetRowHeights}>恢复全部行默认高度</button>}
+   {hasCustomRowHeights&&<button type="button" className="workbench-add" onClick={onResetRowHeights} title="只恢复当前列表手动调整的行高">恢复全部行默认高度</button>}
   </div>
  </OrderWorkbenchPopover>;
 }
@@ -492,6 +506,7 @@ function OrderHeaderMenuBody({label,def,controls,existingFilter,activeFilters,so
    {def&&<div className="wb-header-filter-stack">
     <OperatorPicker value={operator} type={def.type} ariaLabel={`${label}筛选方式`} onChange={nextOp=>updateColumnFilter(nextOp,values)}/>
     {needsValue&&<FilterValueEditor def={def} operator={operator} values={values} options={optionsForField(def.field,controls.options)} followers={controls.options.followers} onChange={nextValues=>updateColumnFilter(operator,nextValues)}/>}
+    {needsValue&&!orderFilterHasValue({field:def.field,operator,values})&&<span className="wb-filter-pending">{operator==='between'?'请补全起止范围，条件尚未生效':'待填写，条件尚未生效'}</span>}
    </div>}
  </div>;
 }

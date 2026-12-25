@@ -5,6 +5,7 @@ import {enqueueOutbox} from './outbox.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 import {validDate} from './validation.js';
 import {registerPersonnelSync} from './aibj-personnel.js';
+import {applyContractIssue} from './contract-notices.js';
 const text=z.string().max(10000);const id=z.string().min(1).max(200);
 export const field=z.discriminatedUnion('状态',[z.object({状态:z.literal('有值'),值:text}).strict(),z.object({状态:z.enum(['未填写','已清空','不提供'])}).strict()]);
 export const attachment=z.object({附件编号:id,归属合同:id,分类:z.enum(['产品','CAD','包装','LOGO','供应商备注','最终确认']),文件名:z.string().min(1).max(200),实际类型:z.enum(['image/jpeg','image/png','image/webp','application/pdf']),字节数:z.number().int().min(1).max(20971520),内容摘要:z.string().regex(/^[a-f0-9]{64}$/),资料版本:id,可见范围:z.literal('供应商可见')}).strict();
@@ -13,7 +14,7 @@ export const CONTRACT_TYPES=['供应商合同-银','供应商合同-非银','易
 export const pictureSlots=[['产品图','产品'],['最终确认图片','最终确认']] as const;
 export const snapshotSchema=z.object({合同永久编号:id,采购批次号:z.string().regex(/^\d{8,}$/).nullable().optional(),合同显示编号:z.string().max(200),合同类型:z.enum(CONTRACT_TYPES),关联生产单编号:z.string().max(200),来源状态:z.enum(['已下发','已作废','已删除','已撤回']),供应商永久编号:id,供应商名称:z.string().min(1).max(200),采购员飞书统一身份:z.string().max(200),采购员姓名:z.string().max(100),明细永久编号:id,SKU:z.string().max(200),材质:field,款式:field,规格:field,品质要求:field,生产要求:field,下单数量:field,数量单位:field,数量取值来源:z.string().max(200),存在数量冲突:z.boolean(),订单类型:field,跟单员:field,
  跟单员飞书统一身份:z.string().regex(/^on_[A-Za-z0-9_-]+$/).max(200).nullable().optional(),
- 工费:field,版费:field,银价:field,石头重量:field,单个银重:field,总银重:field,金重:field,总金重:field,成色:field,金价:field,连耗折足:field,补口费:field,单款总价:field,合计:field,首次成功下发时间:field,来源最晚交期:field,货期天数:field,日期计算依据:z.string().max(500),供应商备注:field,附件清单:z.array(attachment).max(30),附件资料状态:z.enum(['完整','待补']),图片栏状态:z.object({产品图:pictureState,最终确认图片:pictureState}).strict().optional(),来源更新时间:z.iso.datetime({offset:true}),最近相关导出批次:z.string().max(200),来源核对警告:z.array(z.string().max(500)).max(30)}).strict().superRefine((snapshot,ctx)=>{
+ 工费:field,版费:field,样品费:field.optional(),银价:field,石头重量:field,单个银重:field,总银重:field,金重:field,总金重:field,成色:field,金价:field,连耗折足:field,补口费:field,单款总价:field,合计:field,首次成功下发时间:field,来源最晚交期:field,货期天数:field,日期计算依据:z.string().max(500),供应商备注:field,附件清单:z.array(attachment).max(30),附件资料状态:z.enum(['完整','待补']),图片栏状态:z.object({产品图:pictureState,最终确认图片:pictureState}).strict().optional(),来源更新时间:z.iso.datetime({offset:true}),最近相关导出批次:z.string().max(200),来源核对警告:z.array(z.string().max(500)).max(30)}).strict().superRefine((snapshot,ctx)=>{
   const seen=new Set<string>();
  for(const a of snapshot.附件清单){
   const key=JSON.stringify([a.附件编号,a.资料版本,a.分类]);
@@ -35,7 +36,27 @@ export function canonical(value:any):string{return Array.isArray(value)?'['+valu
 export const digest=(v:unknown)=>sha(canonical(v));
 export const fieldText=(f:z.infer<typeof field>)=>f.状态==='有值'?f.值:'';
 export const validQuantity=(s:string)=>/^(0|[1-9]\d{0,11})(\.\d{1,4})?$/.test(s);
-export function executionFrom(s:Snapshot) {return {contractType:s.合同类型,sku:s.SKU,material:fieldText(s.材质),style:fieldText(s.款式),specification:fieldText(s.规格),quality:fieldText(s.品质要求),requirements:fieldText(s.生产要求),unit:fieldText(s.数量单位),orderType:fieldText(s.订单类型),follower:fieldText(s.跟单员),laborFee:fieldText(s.工费),versionFee:fieldText(s.版费),silverPrice:fieldText(s.银价),stoneWeight:fieldText(s.石头重量),singleSilverWeight:fieldText(s.单个银重),totalSilverWeight:fieldText(s.总银重),goldWeight:fieldText(s.金重),totalGoldWeight:fieldText(s.总金重),fineness:fieldText(s.成色),goldPrice:fieldText(s.金价),chainLossToGold:fieldText(s.连耗折足),supplementFee:fieldText(s.补口费),singleTotalPrice:fieldText(s.单款总价),totalAmount:fieldText(s.合计),dueDate:fieldText(s.来源最晚交期),notes:fieldText(s.供应商备注)};}
+export function executionFrom(s:Snapshot) {return {contractType:s.合同类型,sku:s.SKU,material:fieldText(s.材质),style:fieldText(s.款式),specification:fieldText(s.规格),quality:fieldText(s.品质要求),requirements:fieldText(s.生产要求),unit:fieldText(s.数量单位),orderType:fieldText(s.订单类型),follower:fieldText(s.跟单员),laborFee:fieldText(s.工费),versionFee:fieldText(s.版费),sampleFee:s.样品费?fieldText(s.样品费):'',silverPrice:fieldText(s.银价),stoneWeight:fieldText(s.石头重量),singleSilverWeight:fieldText(s.单个银重),totalSilverWeight:fieldText(s.总银重),goldWeight:fieldText(s.金重),totalGoldWeight:fieldText(s.总金重),fineness:fieldText(s.成色),goldPrice:fieldText(s.金价),chainLossToGold:fieldText(s.连耗折足),supplementFee:fieldText(s.补口费),singleTotalPrice:fieldText(s.单款总价),totalAmount:fieldText(s.合计),dueDate:fieldText(s.来源最晚交期),notes:fieldText(s.供应商备注)};}
+export function sourcePictureCategories(snapshot:Snapshot,category:'产品'|'最终确认'){
+ if(category==='最终确认'&&!snapshot.图片栏状态)return ['最终确认','CAD'];
+ return [category];
+}
+export function sourcePictureGroups(snapshot:Snapshot){
+ return pictureSlots.map(([label,category])=>{
+  const categories=sourcePictureCategories(snapshot,category);
+  const files=snapshot.附件清单.filter(a=>categories.includes(a.分类)&&a.实际类型.startsWith('image/'));
+  const state=snapshot.图片栏状态?.[label]??(snapshot.附件资料状态==='待补'?'待补':files.length?'有值':'未填写');
+  return {label,category,files,state};
+ });
+}
+export function otherSourceContent(snapshot:Snapshot){
+ const {订单类型,图片栏状态,附件清单,附件资料状态,供应商永久编号,供应商名称,采购员飞书统一身份,采购员姓名,跟单员飞书统一身份,来源更新时间,最近相关导出批次,来源核对警告,...rest}=snapshot;
+ const pictureCategories=new Set(['产品','最终确认','CAD']);
+ return {...rest,附件清单:附件清单.filter(item=>!pictureCategories.has(item.分类))};
+}
+export function sameSourceBusinessContent(previous:Snapshot,current:Snapshot){
+ return digest(otherSourceContent(previous))===digest(otherSourceContent(current));
+}
 export function isUnmappedSupplierCode(code:string):boolean{
  return code.trim().toUpperCase().startsWith('UNMAPPED:');
 }
@@ -99,7 +120,7 @@ export function sourceWarnings(s:Snapshot,verifiedAttachmentKeys?:ReadonlySet<st
  if(!fieldText(s.数量单位).trim())warnings.push('缺少数量单位');if(!s.SKU.trim())warnings.push('缺少SKU');
  if(s.存在数量冲突)warnings.push('来源数量存在冲突');if(s.来源状态!=='已下发')warnings.push('来源记录不在有效下发状态');
  const hasUnverifiedAttachments=s.附件清单.length>0&&(!verifiedAttachmentKeys||s.附件清单.some(a=>!verifiedAttachmentKeys.has(attachmentKey(a.附件编号,a.资料版本,a.分类,a.内容摘要))));
- if(s.附件资料状态!=='完整'||hasUnverifiedAttachments||Object.values(s.图片栏状态??{}).includes('待补'))warnings.push('附件待拉取核验，暂不可发布');
+ if(hasUnverifiedAttachments)warnings.push('附件待拉取核验，暂不可发布');
  const date=fieldText(s.来源最晚交期);if(date&&!validDate(date))warnings.push('来源交期格式待核对');return [...new Set(warnings)];
 }
 export function verifySignature(req:FastifyRequest,config:Config,eventId:string) {
@@ -121,6 +142,7 @@ export async function receiveEvent(db:Database,raw:unknown,config:Config){
   const v=(await c.query('SELECT * FROM source_versions WHERE contract_id=$1 AND seq=$2',[e.合同永久编号,e.同步序号])).rows[0];if(v&&v.digest!==e.内容摘要)fail(409,'同合同同序号的内容发生冲突');
   if(!v)await c.query('INSERT INTO source_versions(id,contract_id,seq,digest,snapshot,event_type) VALUES($1,$2,$3,$4,$5,$6)',[randomUUID(),e.合同永久编号,e.同步序号,e.内容摘要,JSON.stringify(s),e.事件类型]);
   let order=(await c.query('SELECT * FROM orders WHERE source_id=$1 FOR UPDATE',[e.合同永久编号])).rows[0];let result='首次接收';
+  let applied=false;
   const verifiedKeys=order?await loadVerifiedAttachmentKeys(c,order.id):undefined;
   const warnings=sourceWarnings(s,verifiedKeys);
   const supplier=isUnmappedSupplierCode(s.供应商永久编号)
@@ -132,8 +154,7 @@ export async function receiveEvent(db:Database,raw:unknown,config:Config){
    const deduped=[...new Set(warnings)];
    const legacy=!s.图片栏状态&&!s.附件清单.some(a=>a.分类==='最终确认');
    const execution=executionFrom(s);
-   if(!legacy)execution.orderType='';
-   order=(await c.query(`INSERT INTO orders(id,source_id,display_no,supplier_id,source_supplier_id,source_buyer_union_id,source_seq,source_snapshot,execution,source_quantity,effective_quantity,warnings,source_details_accepted_seq,source_batch_no) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13) RETURNING *`,[randomUUID(),e.合同永久编号,s.合同显示编号||e.合同永久编号,supplier?.active?supplier.id:null,s.供应商永久编号,s.采购员飞书统一身份,e.同步序号,JSON.stringify(s),JSON.stringify(execution),quantity,JSON.stringify(deduped),legacy?e.同步序号:0,s.采购批次号??null])).rows[0];
+   order=(await c.query(`INSERT INTO orders(id,source_id,display_no,supplier_id,source_supplier_id,source_buyer_union_id,source_seq,source_snapshot,execution,source_quantity,effective_quantity,warnings,source_details_accepted_seq,source_batch_no) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13) RETURNING *`,[randomUUID(),e.合同永久编号,s.合同显示编号||e.合同永久编号,supplier?.active?supplier.id:null,s.供应商永久编号,s.采购员飞书统一身份,e.同步序号,JSON.stringify(s),JSON.stringify(execution),quantity,JSON.stringify(deduped),e.同步序号,s.采购批次号??null])).rows[0];
    await upsertSnapshotAttachments(c,order.id,s,legacy);
    if(s.附件清单.length>0)await enqueueOutbox(c,{topic:'aibj.fetch_attachments',dedupeKey:`att:${order.id}:${e.同步序号}`,payload:{orderId:order.id,contractId:e.合同永久编号,seq:e.同步序号}});
    if(deduped.includes('来源同步序号存在缺口'))await enqueueOutbox(c,{topic:'aibj.reconcile_contract',dedupeKey:`reconcile:${order.id}:${e.同步序号}`,payload:{orderId:order.id,contractId:e.合同永久编号,seq:e.同步序号}});
@@ -149,12 +170,27 @@ export async function receiveEvent(db:Database,raw:unknown,config:Config){
    await upsertSnapshotAttachments(c,order.id,s);
    const nextSupplierCode=order.status==='review'&&!order.supplier_id?s.供应商永久编号:order.source_supplier_id;
    const nextBuyerUnionId=order.status==='review'&&!order.supplier_id?s.采购员飞书统一身份:order.source_buyer_union_id;
+   const nextOrderType=s.订单类型.状态==='有值'?fieldText(s.订单类型):s.订单类型.状态==='已清空'?'':null;
    const deduped=[...new Set(warnings)];
-   await c.query(`UPDATE orders SET source_seq=$2,source_snapshot=$3,source_quantity=$4,source_conflict=true,source_supplier_id=$5,source_buyer_union_id=$6,warnings=$7,source_batch_no=COALESCE($8,source_batch_no),purchase_no_fill_group_id=CASE WHEN $8::text IS NOT NULL THEN NULL ELSE purchase_no_fill_group_id END,updated_at=now() WHERE id=$1`,[order.id,e.同步序号,JSON.stringify(s),validQuantity(fieldText(s.下单数量))?fieldText(s.下单数量):null,nextSupplierCode,nextBuyerUnionId,JSON.stringify(deduped),s.采购批次号??null]);
+   const acceptNow=order.status==='review';
+    const identityChanged=order.source_supplier_id!==s.供应商永久编号||order.source_buyer_union_id!==s.采购员飞书统一身份;
+   const sourceConflict=!sameSourceBusinessContent(order.source_snapshot,s)
+    ||identityChanged
+    ||deduped.includes('来源同步序号存在缺口');
+   await c.query(`UPDATE orders SET source_seq=$2,source_snapshot=$3,source_quantity=$4,source_conflict=$5,
+    execution=CASE WHEN $6 AND $9::text IS NOT NULL THEN jsonb_set(execution,'{orderType}',to_jsonb($9::text),true) ELSE execution END,
+    source_details_accepted_seq=CASE WHEN $6 THEN $2 ELSE source_details_accepted_seq END,
+    source_supplier_id=$7,source_buyer_union_id=$8,warnings=$10,source_batch_no=COALESCE($11,source_batch_no),
+    purchase_no_fill_group_id=CASE WHEN $11::text IS NOT NULL THEN NULL ELSE purchase_no_fill_group_id END,updated_at=now() WHERE id=$1`,
+   [order.id,e.同步序号,JSON.stringify(s),validQuantity(fieldText(s.下单数量))?fieldText(s.下单数量):null,sourceConflict,acceptNow,nextSupplierCode,nextBuyerUnionId,nextOrderType,JSON.stringify(deduped),s.采购批次号??null]);
+   if(order.status==='published'&&!identityChanged&&supplier?.id===order.supplier_id&&e.事件类型==='内容变化'&&s.最近相关导出批次.trim()&&
+      s.最近相关导出批次!==order.source_snapshot.最近相关导出批次){
+    applied=await applyContractIssue(c,order,e,executionFrom(s));
+   }
    if(s.附件清单.length>0)await enqueueOutbox(c,{topic:'aibj.fetch_attachments',dedupeKey:`att:${order.id}:${e.同步序号}`,payload:{orderId:order.id,contractId:e.合同永久编号,seq:e.同步序号}});
    if(deduped.includes('来源同步序号存在缺口'))await enqueueOutbox(c,{topic:'aibj.reconcile_contract',dedupeKey:`reconcile:${order.id}:${e.同步序号}`,payload:{orderId:order.id,contractId:e.合同永久编号,seq:e.同步序号}});
   }else result='旧序号已留档';
-  const business=warnings.length||order.status==='review'||e.同步序号>Number(order.source_seq)?'待业务核对':'已接收';
+  const business=!applied&&(warnings.length||order.status==='review'||e.同步序号>Number(order.source_seq))?'待业务核对':'已接收';
   const r=(await c.query('INSERT INTO integration_receipts(event_id,envelope_digest,contract_id,seq,receipt_id,result,business_status) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[e.事件编号,envelope,e.合同永久编号,e.同步序号,randomUUID(),result,business])).rows[0];return receiptDto(r);
  });
 }

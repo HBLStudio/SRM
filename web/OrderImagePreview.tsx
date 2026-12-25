@@ -1,7 +1,8 @@
-import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type MouseEvent,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
+import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ComponentProps,type MouseEvent,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {ChevronLeft,ChevronRight,Download,ImageOff,RotateCcw,X,ZoomIn,ZoomOut} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Download,RotateCcw,X,ZoomIn,ZoomOut} from 'lucide-react';
 import type {OrderImageStatus} from './api';
+import './image-preview.css';
 
 export const IMAGE_HOVER_PREVIEW_SIZE=320;
 const IMAGE_HOVER_PREVIEW_GAP=12;
@@ -13,12 +14,12 @@ const ZOOM_STEP=1.2;
 export type PreviewImage={url:string;name?:string};
 export type ViewerSession={images:PreviewImage[];index:number};
 
-type HoverSession={url:string;name?:string;left:number;top:number};
+type HoverSession={url:string;left:number;top:number;size:number;anchor:HTMLImageElement};
 
 export type OrderImagePreviewApi={
  open:(image:PreviewImage,gallery?:{images:PreviewImage[];index?:number})=>void;
  close:()=>void;
- showHover:(image:PreviewImage,anchor:DOMRect)=>void;
+ showHover:(anchor:HTMLImageElement)=>void;
  hideHover:()=>void;
 };
 
@@ -45,16 +46,21 @@ export function positionImageHoverPreview(anchor:{left:number;right:number;top:n
  return {left,top,placement:placeRight?'right' as const:'left' as const};
 }
 
-function ImageHoverOverlay({url,left,top}:HoverSession){
+function ImageHoverOverlay({url,left,top,size,anchor}:HoverSession){
+ const overlayRef=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{
+  overlayRef.current?.showPopover?.();
+ },[]);
  return createPortal(
-  <div data-image-hover-preview aria-hidden="true" className="wb-image-hover-preview" style={{left,top,width:IMAGE_HOVER_PREVIEW_SIZE,height:IMAGE_HOVER_PREVIEW_SIZE}}>
+  <div ref={overlayRef} popover="manual" data-image-hover-preview aria-hidden="true" className="wb-image-hover-preview" style={{left,top,width:size,height:size}}>
    <img src={url} alt="" className="wb-image-hover-img"/>
   </div>,
-  document.body
+  anchor.closest('dialog[open]')??document.body
  );
 }
 
 function OrderImageViewer({session,onClose}:{session:ViewerSession;onClose:()=>void}){
+ const [portal]=useState(()=>document.activeElement?.closest('dialog[open]')??document.body);
  const [index,setIndex]=useState(()=>Math.max(0,Math.min(session.index,session.images.length-1)));
  const image=session.images[index]??session.images[0]!;
  const hasGallery=session.images.length>1;
@@ -80,7 +86,7 @@ function OrderImageViewer({session,onClose}:{session:ViewerSession;onClose:()=>v
 
  useEffect(()=>{
   resetView();
- },[image.url,resetView]);
+ },[index,image.url,resetView]);
 
  const stepImage=useCallback((delta:-1|1)=>{
   if(session.images.length<=1)return;
@@ -182,11 +188,7 @@ function OrderImageViewer({session,onClose}:{session:ViewerSession;onClose:()=>v
       </label>
       <button type="button" className="wb-viewer-btn" aria-label="放大图片" title="放大图片" onClick={()=>applyZoom(zoomRef.current*ZOOM_STEP)}><ZoomIn size={16}/></button>
       <button type="button" className="wb-viewer-btn" aria-label="重置缩放" title="重置缩放与位置" onClick={resetView}><RotateCcw size={15}/></button>
-      {hasGallery&&<>
-       <button type="button" className="wb-viewer-btn" aria-label="上一张图片" title="上一张（←）" onClick={()=>stepImage(-1)}><ChevronLeft size={16}/></button>
-       <span className="wb-viewer-counter" aria-live="polite">{index+1} / {session.images.length}</span>
-       <button type="button" className="wb-viewer-btn" aria-label="下一张图片" title="下一张（→）" onClick={()=>stepImage(1)}><ChevronRight size={16}/></button>
-      </>}
+      {hasGallery&&<span className="wb-viewer-counter" aria-live="polite">{index+1} / {session.images.length}</span>}
       <a href={image.url} download={image.name||'图片'} className="wb-viewer-btn" aria-label={`下载 ${image.name||'图片'}`} title={`下载 ${image.name||'图片'}`}><Download size={15}/></a>
      </div>
      <span className="wb-viewer-title" title={image.name}>{image.name||'图片预览'}</span>
@@ -197,11 +199,15 @@ function OrderImageViewer({session,onClose}:{session:ViewerSession;onClose:()=>v
       <div className="wb-image-viewer-stage" style={{transform:`translate(-50%,-50%) translate3d(${offset.x}px,${offset.y}px,0)`}}>
        <img src={image.url} alt={image.name||'图片预览'} draggable={false} className="wb-image-viewer-img" style={{transform:`scale(${zoom})`}}/>
       </div>
+      {hasGallery&&<>
+       <button type="button" className="wb-viewer-step previous" aria-label="上一张图片" title="上一张（←）" onClick={()=>stepImage(-1)}><ChevronLeft size={22}/></button>
+       <button type="button" className="wb-viewer-step next" aria-label="下一张图片" title="下一张（→）" onClick={()=>stepImage(1)}><ChevronRight size={22}/></button>
+      </>}
      </div>
     </div>
    </div>
   </div>,
-  document.body
+  portal
  );
 }
 
@@ -214,13 +220,16 @@ export function OrderImagePreviewProvider({children}:{children:ReactNode}){
 
  const close=useCallback(()=>setViewer(null),[]);
  const hideHover=useCallback(()=>setHover(null),[]);
- const showHover=useCallback((image:PreviewImage,anchor:DOMRect)=>{
-  if(viewerRef.current||!image.url||!canUseHoverPreview()||!shouldShowImageHoverPreview(anchor)){
+ const showHover=useCallback((anchor:HTMLImageElement)=>{
+  const bounds=anchor.getBoundingClientRect();
+  if(viewerRef.current||!anchor.naturalWidth||!canUseHoverPreview()||!shouldShowImageHoverPreview(bounds)){
    setHover(null);
    return;
   }
-  const next=positionImageHoverPreview(anchor,{width:window.innerWidth,height:window.innerHeight});
-  setHover({url:image.url,name:image.name,left:next.left,top:next.top});
+  const viewport={width:window.innerWidth,height:window.innerHeight};
+  const size=Math.min(IMAGE_HOVER_PREVIEW_SIZE,viewport.width-16,viewport.height-16);
+  const next=positionImageHoverPreview(bounds,viewport,size);
+  setHover({url:anchor.currentSrc||anchor.src,anchor,left:next.left,top:next.top,size});
  },[]);
  const open=useCallback((image:PreviewImage,gallery?:{images:PreviewImage[];index?:number})=>{
   if(!image.url)return;
@@ -237,9 +246,11 @@ export function OrderImagePreviewProvider({children}:{children:ReactNode}){
  useEffect(()=>{
   if(parent||!hover)return;
   const hide=()=>setHover(null);
+  const observer=new MutationObserver(()=>{if(!hover.anchor.isConnected)hide();});
+  observer.observe(document.body,{childList:true,subtree:true});
   window.addEventListener('scroll',hide,true);
   window.addEventListener('resize',hide);
-  return()=>{window.removeEventListener('scroll',hide,true);window.removeEventListener('resize',hide);};
+  return()=>{observer.disconnect();window.removeEventListener('scroll',hide,true);window.removeEventListener('resize',hide);};
  },[parent,hover]);
 
  const api=useMemo(()=>({open,close,showHover,hideHover}),[open,close,showHover,hideHover]);
@@ -257,39 +268,41 @@ export function useOrderImagePreview(){
  return useContext(OrderImagePreviewContext);
 }
 
-export function OrderImageCell({url,alt,status}:{url?:string|null;alt:string;status?:OrderImageStatus|null}){
+export function BusinessImage(props:ComponentProps<'img'>){
+ const preview=useOrderImagePreview();
+ return <img {...props} data-business-image
+  onMouseEnter={event=>preview?.showHover(event.currentTarget)}
+  onMouseLeave={()=>preview?.hideHover()}
+  onLoad={event=>{if(event.currentTarget.matches(':hover'))preview?.showHover(event.currentTarget);}}
+  onClick={()=>preview?.hideHover()}/>;
+}
+
+export function OrderImageCell({url,alt,status,onView,download=true}:{url?:string|null;alt:string;status?:OrderImageStatus|null;onView?:()=>void;download?:boolean}){
  const preview=useOrderImagePreview();
  const [failedUrl,setFailedUrl]=useState<string|null>(null);
 
  if(!url)return <span className="order-image-status">{status||'暂无图片'}</span>;
- if(failedUrl===url){
-  return <div className="wb-attachment-cell" data-order-attachment-cell>
-   <span role="img" aria-label={`图片读取失败：${alt}`} className="wb-attachment-failed">
-    <ImageOff size={18} aria-hidden="true"/>
-    <span>图片读取失败</span>
-   </span>
-  </div>;
- }
-
- const onEnter=(event:MouseEvent<HTMLButtonElement>)=>{
-  preview?.showHover({url,name:alt},event.currentTarget.getBoundingClientRect());
- };
- const onLeave=()=>preview?.hideHover();
+ const failed=failedUrl===url;
 
  return <div className="wb-attachment-cell" data-order-attachment-cell>
   <div className="wb-attachment-tile">
    <button
     type="button"
-    className="wb-attachment-thumb"
-    title={`${alt}（悬停预览，点击放大查看）`}
-    aria-label={`查看${alt}`}
-    onMouseEnter={onEnter}
-    onMouseLeave={onLeave}
-    onClick={event=>{event.stopPropagation();preview?.open({url,name:alt});}}
+    className={failed?'wb-attachment-failed':'wb-attachment-thumb'}
+    title={failed?`${alt}读取失败，点击重试`:`${alt}（悬停预览，点击放大查看）`}
+    aria-label={failed?`重新加载${alt}`:`查看${alt}`}
+    onMouseDown={event=>{if(failed)event.preventDefault();}}
+    onClick={event=>{
+     event.stopPropagation();
+     if(failed)setFailedUrl(null);
+     else if(onView)onView();
+     else preview?.open({url,name:alt});
+    }}
    >
-    <img src={url} alt={alt} loading="lazy" decoding="async" onError={()=>setFailedUrl(url)}/>
+    {failed?<><span>读取失败</span><strong><RotateCcw size={13} aria-hidden="true"/>重试</strong></>
+     :<BusinessImage key={url} src={url} alt={alt} loading="lazy" decoding="async" onError={()=>setFailedUrl(url)}/>}
    </button>
-   <a
+   {download&&!failed&&<a
     href={url}
     download={alt}
     title={`下载 ${alt}`}
@@ -299,7 +312,7 @@ export function OrderImageCell({url,alt,status}:{url?:string|null;alt:string;sta
     onMouseEnter={()=>preview?.hideHover()}
    >
     <Download size={12} aria-hidden="true"/>
-   </a>
+   </a>}
   </div>
  </div>;
 }

@@ -9,7 +9,7 @@ import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 import {beijingDate,requestContext} from './context.js';
 import {getFeishuEmployee,FeishuDirectoryError} from './feishu-directory.js';
 const scrypt = promisify(scryptCallback);
-export type User = { id:string; username:string; display_name:string; role:'superadmin'|'admin'|'buyer'|'follower'|'unassigned'|'supplier'; union_id:string|null; supplier_id:string|null; must_change_password:boolean; password_hash:string|null; avatar_url?:string|null; is_follower?:boolean; all_suppliers?:boolean };
+export type User = { id:string; username:string; display_name:string; role:'superadmin'|'admin'|'buyer'|'follower'|'unassigned'|'supplier'; union_id:string|null; supplier_id:string|null; must_change_password:boolean; password_hash:string|null; avatar_url?:string|null; is_follower?:boolean; is_buyer?:boolean; all_suppliers?:boolean };
 declare module 'fastify' { interface FastifyRequest { user: User|null; rawBody: string } }
 export class BusinessError extends Error { constructor(public status:number,message:string){super(message);} }
 export function fail(status:number,message:string):never { throw new BusinessError(status,message); }
@@ -24,7 +24,7 @@ export async function verifyPassword(password:string,stored:string|null) {
  const actual=await scrypt(password,parts[1],64) as Buffer; const expected=Buffer.from(parts[2],'hex');
  return !!stored && actual.length===expected.length && timingSafeEqual(actual,expected);
 }
-export function publicUser(user:User) { return {id:user.id,name:user.display_name,username:user.username,role:user.role,supplierId:user.supplier_id,allSuppliers:Boolean(user.all_suppliers),mustChangePassword:user.must_change_password,avatarUrl:user.role==='supplier'?null:user.avatar_url??null}; }
+export function publicUser(user:User) { return {id:user.id,name:user.display_name,username:user.username,role:user.role,supplierId:user.supplier_id,isBuyer:Boolean(user.is_buyer),allSuppliers:Boolean(user.all_suppliers),mustChangePassword:user.must_change_password,avatarUrl:user.role==='supplier'?null:user.avatar_url??null}; }
 export function requireUser(req:FastifyRequest) { return req.user ?? fail(401,'请先登录'); }
 export function requireInternal(req:FastifyRequest) { const u=requireUser(req);if(u.role==='supplier'||u.role==='follower')fail(403,'此操作需要采购或管理员权限');return u; }
 export function requireAdmin(req:FastifyRequest) { const u=requireUser(req);if(u.role!=='admin'&&u.role!=='superadmin')fail(403,'此操作需要管理员权限');return u; }
@@ -36,6 +36,12 @@ export function canReadOrder(user:User,order:any,includeFollower=true) {
  if(user.role==='supplier')return order.status==='published'&&(Boolean(user.all_suppliers)||user.supplier_id===order.supplier_id);
  if(canManageOrder(user,order))return true;
  return Boolean(includeFollower&&user.union_id&&(user.role==='follower'||user.is_follower)&&order.order_source==='aibj'&&order.source_snapshot?.跟单员飞书统一身份===user.union_id);
+}
+const previewHost='127.0.0.1:4327';
+export function feishuLoginRedirect(req:FastifyRequest,config:Config){
+ if(config.env!=='production'||req.headers.host!==previewHost)return config.feishuRedirect;
+ const direct=req.socket.remoteAddress==='127.0.0.1'&&!req.headers['x-forwarded-host']&&!req.headers['x-forwarded-proto']&&!req.headers['x-forwarded-for']&&!req.headers.forwarded;
+ return config.feishuLocalPreview&&direct?`http://${previewHost}/api/auth/feishu/callback`:'';
 }
 export function usesSecureCookies(req:FastifyRequest,config:Config) {
  const origin=new URL(config.origin);
@@ -65,7 +71,7 @@ export async function registerAuth(app:FastifyInstance,db:Database,config:Config
       AND ((u.role='supplier' AND s.auth_method='password') OR (u.role IN ('superadmin','admin','buyer','follower') AND s.auth_method='feishu'))`,[sha(req.cookies.session)]);
    req.user=found.rows[0]??null;
   }
-  const protectedPath=/^\/api\/(orders|shipments|changes|suppliers|admin|integration-events)(\/|$)/.test(path);
+  const protectedPath=/^\/api\/(orders|shipments|changes|suppliers|admin|integration-events|behavior-assessment)(\/|$)/.test(path);
   if(protectedPath&&!req.user)fail(401,'请先登录');
   if(req.user?.must_change_password && protectedPath) fail(403,'请先修改公司分配的初始密码');
   if(['POST','PUT','PATCH','DELETE'].includes(req.method)&&path.startsWith('/api/')&&!path.startsWith('/api/integrations/')){
@@ -75,7 +81,10 @@ export async function registerAuth(app:FastifyInstance,db:Database,config:Config
   }
   if(path.startsWith('/api/'))reply.header('Cache-Control','no-store');
  });
- app.get('/api/auth/options',async()=>({feishuConfigured:!!(config.feishuAppId&&config.feishuAppSecret&&config.feishuRedirect),environment:config.env,serverDate:beijingDate(),serverTime:new Date().toISOString()}));
+ app.get('/api/auth/options',async req=>{
+  const redirect=feishuLoginRedirect(req,config);
+  return {feishuConfigured:!!(config.feishuAppId&&config.feishuAppSecret&&config.feishuRedirect),feishuLocalPreview:!!redirect&&redirect!==config.feishuRedirect,environment:config.env,serverDate:beijingDate(),serverTime:new Date().toISOString()};
+ });
  app.get('/api/auth/me',async req=>{
   const user=requireUser(req);
   if(user.role!=='supplier'&&user.union_id&&config.feishuAppId&&config.feishuAppSecret){

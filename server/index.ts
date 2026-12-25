@@ -1,7 +1,10 @@
 import {existsSync,writeSync} from 'node:fs';import {fileURLToPath} from 'node:url';
-import fastifyStatic from '@fastify/static';import {loadConfig} from './config.js';import {Database} from './db.js';import {buildApp} from './app.js';
+import {loadConfig} from './config.js';import {Database} from './db.js';import {buildApp} from './app.js';
+import {registerWebAssets} from './web-assets.js';
 import {startAibjOutboxWorker} from './aibj-client.js';
+import {backfillMissingFeishuAvatars} from './aibj-personnel.js';
 import {startHousekeepingTimer} from './housekeeping.js';
+import {startEscalationAndDigestTimer} from './feishu-notify.js';
 
 function reportFatal(origin:string,error:unknown):never{
  const name=error instanceof Error?error.name:typeof error;
@@ -14,33 +17,24 @@ function reportFatal(origin:string,error:unknown):never{
 process.on('uncaughtException',(error,origin)=>reportFatal(origin,error));
 process.on('unhandledRejection',error=>reportFatal('unhandledRejection',error));
 
-const config=loadConfig(),db=new Database(config.databaseUrl);
+const config=loadConfig(),db=new Database(config.databaseUrl,undefined,3);
 if(config.env==='production')await db.assertMigrated();
 else await db.migrate();
 let shuttingDown=false;
 const app=await buildApp(config,db,undefined,{isDraining:()=>shuttingDown});
+const dist=fileURLToPath(new URL('../dist/',import.meta.url));
+if(existsSync(dist))await registerWebAssets(app,dist);
 const stopAibjWorker=startAibjOutboxWorker(db,config);
 const stopHousekeeping=startHousekeepingTimer(db);
-const dist=fileURLToPath(new URL('../dist/',import.meta.url));
-if(existsSync(dist)){
- await app.register(fastifyStatic,{
-  root:dist,
-  wildcard:false,
-  preCompressed:true,
-  setHeaders(res,filePath){
-   res.header('Vary','Accept-Encoding');
-   if(/[\\/]assets[\\/]/.test(filePath))res.header('Cache-Control','public, max-age=31536000, immutable');
-   else res.header('Cache-Control','no-cache');
-  }
- });
- app.setNotFoundHandler((req,reply)=>{if(req.url.startsWith('/api/')||!['GET','HEAD'].includes(req.method))return reply.code(404).send({message:'未找到此入口',requestId:req.id});reply.header('Cache-Control','no-cache');return reply.sendFile('index.html');});
-}
+const stopEscalationDigest=startEscalationAndDigestTimer(db,config);
+void backfillMissingFeishuAvatars(db,config).catch(()=>{});
 const shutdown=async()=>{
  if(shuttingDown)return;shuttingDown=true;
  let code=0;
  try{await app.close();}catch{console.error('服务请求排空失败');code=1;}
  try{await stopAibjWorker();}catch{console.error('异步任务排空失败');code=1;}
  try{await stopHousekeeping();}catch{console.error('定时清理排空失败');code=1;}
+ try{await stopEscalationDigest();}catch{console.error('待办巡检排空失败');code=1;}
  try{await db.close();}catch{console.error('数据库连接关闭失败');code=1;}
  process.exit(code);
 };

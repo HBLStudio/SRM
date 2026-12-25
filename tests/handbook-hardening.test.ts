@@ -70,23 +70,16 @@ test('写接口传输层幂等防重：同编号重试复用回执，异内容�
  try{
   await seedUsers(f.db);
   const buyer=await login(f.app,'buyer');
-  const e=event('evt-idem-1',1,'100');
-  await receiveEvent(f.db,e,f.config);
-  const orderId=(await f.db.query("SELECT id FROM orders WHERE source_id='contract-1'")).rows[0].id;
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${orderId}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-IDEMPOTENCY-001'}})).statusCode,200);
-
-  const payload={kind:'amend',quantity:'90',dueDate:'2026-12-20',requirements:'测试幂等',reason:'客户改量'};
-  const idemHeaders={...headers(buyer),'x-idempotency-key':'idem-change-key-001'};
-  const first=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/changes`,headers:idemHeaders,payload});
-  assert.equal(first.statusCode,200);
-  const replay=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/changes`,headers:idemHeaders,payload});
-  assert.equal(replay.statusCode,200);
+  const payload={number:'PO-IDEMPOTENCY-001',supplierId:'supplier',category:'银',orderType:'大货',sku:'SKU-IDEM',quantity:'100',unit:'件',publishNow:true};
+  const idemHeaders={...headers(buyer),'x-idempotency-key':'idem-order-key-001'};
+  const submit=(quantity:string)=>f.app.inject({method:'POST',url:'/api/orders',headers:idemHeaders,payload:{...payload,quantity}});
+  const first=await submit('100');
+  assert.equal(first.statusCode,200,first.body);
+  const replay=await submit('100');
+  assert.equal(replay.statusCode,200,replay.body);
   assert.equal(replay.json().id,first.json().id);
-  const count=(await f.db.query('SELECT count(*)::int AS n FROM order_changes WHERE order_id=$1',[orderId])).rows[0].n;
-  assert.equal(count,1);
-
-  const conflict=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/changes`,headers:idemHeaders,payload:{...payload,quantity:'85'}});
-  assert.equal(conflict.statusCode,409);
+  assert.equal((await f.db.query('SELECT id FROM orders')).rowCount,1);
+  assert.equal((await submit('80')).statusCode,409);
  }finally{await f.close();}
 });
 
@@ -97,7 +90,7 @@ test('数据库 CHECK 约束在绕过应用层时仍阻止超发写入',async()=
   await receiveEvent(f.db,event('evt-check-1',1,'50'),f.config);
   await assert.rejects(
    ()=>f.db.query("UPDATE orders SET shipped_quantity=60 WHERE source_id='contract-1'"),
-   /orders_shipped_lte_effective/
+   /orders_shipped_lte_approved/
   );
   await assert.rejects(
    ()=>f.db.query("UPDATE orders SET shipped_quantity=-1 WHERE source_id='contract-1'"),

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './e2e-test';
 import {readFile} from 'node:fs/promises';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {loadConfig} from '../../server/config.js';
@@ -39,18 +39,19 @@ async function login(page:any,username:string){
   }finally{await db.close();}
   await page.context().addCookies([{name:'session',value:token,url:process.env.E2E_BASE_URL??'http://127.0.0.1:4327',httpOnly:true,sameSite:'Lax'}]);await page.goto('/');
  }
- await expect(page.getByRole('button',{name:'退出登录',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'退出登录',exact:true})).toBeVisible({timeout:20000});
 }
 
-test('采购发布、手机分批发货、取消协商与双向确认',async({page,browser})=>{
+test('采购发布、手机分批发货与订单交付数量核对',async({page,browser})=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
- await login(page,'demo-buyer');await page.goto('/orders/'+id);await page.locator('.purchase-no-field input').fill('PO-WF-'+id.slice(0,8));await page.getByRole('button',{name:'核对并发布'}).click();await expect(page.getByRole('button',{name:'提出订单变更'})).toBeVisible();
+ await login(page,'demo-buyer');await page.goto('/orders/'+id);await page.locator('.purchase-no-field input').fill('PO-WF-'+id.slice(0,8));await page.getByRole('button',{name:'核对并发布'}).click();await expect(page.getByRole('link',{name:'查看本单合同变更'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'申请取消明细'})).toHaveCount(0);
  const context=await browser.newContext({viewport:{width:390,height:844}}),supplier=await context.newPage();supplier.on('pageerror',error=>errors.push(error.message));
- await login(supplier,'demo-supplier');await supplier.goto('/orders/'+id);
- const shipDate=supplier.getByRole('textbox',{name:'实际发货日期'});
- const calendarButton=supplier.getByRole('button',{name:'选择实际发货日期'});
+ await login(supplier,'demo-supplier');await supplier.goto('/shipment-workbench');
+ const shipDate=supplier.getByRole('textbox',{name:'第 1 行发货日期',exact:true});
+ const calendarButton=supplier.getByRole('button',{name:'选择第 1 行发货日期'});
  await calendarButton.click();
- const calendar=supplier.getByRole('dialog',{name:'选择实际发货日期'});
+ const calendar=supplier.getByRole('dialog',{name:'选择第 1 行发货日期'});
  const initialDate=await shipDate.inputValue();
  await expect(calendar.locator(`[data-date="${initialDate}"]`)).toBeFocused();
  const yesterday=await supplier.evaluate(value=>{const date=new Date(`${value}T12:00:00`);date.setDate(date.getDate()-1);return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;},initialDate);
@@ -62,25 +63,45 @@ test('采购发布、手机分批发货、取消协商与双向确认',async({pa
  const tomorrow=await supplier.evaluate(value=>{const date=new Date(`${value}T12:00:00`);date.setDate(date.getDate()+1);return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;},initialDate);
  await expect(calendar.locator(`[data-date="${tomorrow}"]`)).toHaveAttribute('aria-disabled','true');
  await supplier.keyboard.press('Escape');
- const quantity=supplier.getByLabel('本批实际发货数量（件）');await expect(quantity).toHaveValue('');await quantity.fill('20');await supplier.getByRole('button',{name:'仅保存草稿'}).click();await expect(supplier.getByText('草稿已保存，尚未计入正式发货。')).toBeVisible();
- await supplier.getByRole('button',{name:'下一步，核对发货'}).click();
- const shipmentDialog=supplier.getByRole('dialog',{name:'核对本批发货'});
+ await supplier.getByRole('button',{name:'第 1 行选择采购单号与 SKU'}).click();
+ const picker=supplier.getByRole('dialog',{name:'选择采购单号与 SKU'});
+ const purchaseNo='PO-WF-'+id.slice(0,8);
+ await picker.getByRole('searchbox',{name:'搜索采购单号、SKU、供应商'}).fill(purchaseNo);
+ await picker.getByRole('button',{name:new RegExp(purchaseNo)}).click();
+ await picker.getByRole('checkbox',{name:/选择 验收产品-/}).check();
+ await picker.getByRole('button',{name:'确认选择'}).click();
+ const quantity=supplier.getByLabel('第 1 行本单出货数量');
+ await expect(quantity).toHaveValue('120');await quantity.fill('20');
+ await supplier.getByRole('textbox',{name:'第 1 行预计下次发货日期'}).fill(initialDate);
+ await expect(supplier.getByText(/草稿已同步/)).toBeVisible();
+ await supplier.getByRole('button',{name:'核对发货明细'}).click();
+ const shipmentDialog=supplier.getByRole('dialog',{name:'核对发货明细'});
  const returnToEdit=supplier.getByRole('button',{name:'返回修改'});
  await expect(returnToEdit).toBeFocused();
  await supplier.keyboard.press('Enter');
  await expect(shipmentDialog).toHaveCount(0);
- await expect(supplier.getByText('第1批',{exact:true})).toHaveCount(0);
- await supplier.getByRole('button',{name:'下一步，核对发货'}).click();
+ await expect(quantity).toHaveValue('20');
+ await supplier.getByRole('button',{name:'核对发货明细'}).click();
  await expect(returnToEdit).toBeFocused();
- await supplier.getByRole('button',{name:'确认以上内容，正式发货'}).click();await expect(supplier.getByText('第1批',{exact:true})).toBeVisible();
- await page.reload();await page.getByRole('button',{name:'申请取消明细'}).click();await page.getByLabel('原因与协商说明').fill('浏览器验证：协商取消20件');await page.getByRole('button',{name:'提交暂停生产与取消申请'}).click();await page.getByLabel('最终取消量').fill('20');await page.getByLabel('继续待交数量').fill('80');await page.getByRole('button',{name:'保存最终方案，等待供应商确认'}).click();
- await supplier.reload();await supplier.getByRole('button',{name:'我已收到通知'}).click();await expect(supplier.getByRole('button',{name:'已确认收到',exact:true})).toBeVisible();await supplier.getByRole('button',{name:'同意以上最终方案'}).click();await expect(supplier.getByText('双方已确认',{exact:true})).toBeVisible();
- await page.reload();await expect(page.locator('.order-execution-summary').getByText('100',{exact:false})).toBeVisible();expect(errors).toEqual([]);await supplier.screenshot({path:'.local/screenshots/supplier-mobile.png',fullPage:true});await context.close();
+ await shipmentDialog.getByRole('button',{name:'确认发货',exact:true}).click();
+ await supplier.getByRole('button',{name:'前往发货记录'}).click();
+ await expect(supplier.locator('td[data-record-field="orderNumber"]').filter({hasText:purchaseNo})).toBeVisible();
+ await page.reload();await expect(page.locator('.order-execution-summary').getByText('20 件',{exact:true})).toBeVisible();expect(errors).toEqual([]);await supplier.screenshot({path:'.local/screenshots/supplier-mobile.png',fullPage:true});await context.close();
 });
 
 test('桌面和窄屏布局不横向溢出，键盘可操作',async({page})=>{
  await login(page,'demo-buyer');
- for(const width of [320,768,1024,1440]){await page.setViewportSize({width,height:1000});await page.goto('/orders');await expect(page.getByRole('link',{name:'采购订单'})).toBeVisible();const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth);expect(overflow,`视口${width}横向溢出`).toBe(false);await page.keyboard.press('Tab');await expect(page.locator(':focus')).toBeVisible();if(width===1440){await page.evaluate(()=>document.activeElement instanceof HTMLElement&&document.activeElement.blur());await page.screenshot({path:'.local/screenshots/internal-desktop.png',fullPage:true});}}
+ for(const width of [320,768,1024,1440]){
+  await page.setViewportSize({width,height:1000});
+  await page.goto('/orders');
+  await expect(page.getByRole('table',{name:'采购订单明细表格'})).toBeVisible({timeout:20000});
+  if(width>=1024)await expect(page.getByRole('link',{name:'采购订单'})).toBeVisible();
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.body.clientWidth);
+  expect(overflow,`视口${width}横向溢出`).toBe(false);
+  await page.keyboard.press('Tab');
+  await expect(page.locator(':focus')).toBeVisible();
+  if(width===1440){await page.evaluate(()=>document.activeElement instanceof HTMLElement&&document.activeElement.blur());await page.screenshot({path:'.local/screenshots/internal-desktop.png',fullPage:true});}
+ }
 });
 
 test('SRM规范：订单列表精简层级并可收起导航',async({page})=>{
@@ -88,14 +109,14 @@ test('SRM规范：订单列表精简层级并可收起导航',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/orders');
  await expect.poll(()=>page.locator('.topbar').evaluate(el=>Math.round(el.getBoundingClientRect().height))).toBe(56);
- await expect.poll(()=>page.locator('.sidebar').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(232);
+ await expect.poll(()=>page.locator('.sidebar').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(192);
  await expect(page.locator('.page-head .eyebrow')).toHaveCount(0);
  await expect(page.locator('.stats')).toHaveCount(0);
  await expect(page.locator('.page-head')).toHaveCount(0);
  await page.getByRole('button',{name:'收起侧栏'}).click();
  await expect.poll(()=>page.locator('.sidebar').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(72);
  await page.getByRole('button',{name:'展开侧栏'}).click();
- await expect.poll(()=>page.locator('.sidebar').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(232);
+ await expect.poll(()=>page.locator('.sidebar').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(192);
  await expect(page.locator('.topbar').getByRole('searchbox')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'通知中心'})).toBeVisible();
  await page.getByRole('button',{name:'通知中心'}).click();
@@ -115,9 +136,9 @@ test('公司人员登录走飞书，供应商登录走公司分配账号',async(
  await page.getByRole('button',{name:/^供应商/}).click();
  await expect(page.getByRole('textbox',{name:'公司分配的账号'})).toBeVisible();
  await login(page,'demo-supplier');
- await expect(page).toHaveURL(/\/replies$/);
+ await expect(page).toHaveURL(/\/orders$/);
  await expect(page.locator('.topbar').getByRole('searchbox')).toHaveCount(0);
- await expect(page.getByRole('searchbox',{name:'搜索订单',exact:true})).toBeVisible();
+ await expect(page.getByRole('searchbox',{name:'搜索采购订单',exact:true})).toBeVisible();
 });
 
 test('超级管理员从实际飞书通讯录查看人员与角色',async({page})=>{
@@ -128,9 +149,11 @@ test('超级管理员从实际飞书通讯录查看人员与角色',async({page}
  }finally{await db.close();}
  await page.context().addCookies([{name:'session',value:token,url:process.env.E2E_BASE_URL??'http://127.0.0.1:4327',httpOnly:true,sameSite:'Lax'}]);
  await page.goto('/accounts');
- await expect(page.getByRole('region',{name:'采购员名单'})).toBeVisible();
- await expect(page.getByRole('region',{name:'采购员名单'}).getByRole('heading',{name:'林采购',exact:true})).toHaveCount(0);
- await page.getByRole('button',{name:'配置系统管理员',exact:true}).click();
+ const buyers=page.getByRole('region',{name:'采购员名单',exact:true});
+ await expect(buyers).toBeVisible({timeout:20000});
+ await expect(buyers.getByRole('heading',{name:'林采购',exact:true})).toHaveCount(0);
+ await page.getByRole('region',{name:'公司管理员权限',exact:true}).getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'配置系统管理员',exact:true}).click();
  const directory=page.getByRole('dialog',{name:'配置系统管理员',exact:true});
  await expect(directory.getByRole('radio',{name:'选择黄彬琳',exact:true})).toBeVisible({timeout:30000});
  await expect(directory.getByRole('radio',{name:'选择黄彬琳',exact:true})).toBeDisabled();

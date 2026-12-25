@@ -1,5 +1,5 @@
-import {useCallback,useEffect,useId,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
-import {WarningCircle,ArrowClockwise,X,CheckCircle,Package,Copy} from '@phosphor-icons/react';
+import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react';
+import {CircleAlert as WarningCircle, RotateCw as ArrowClockwise, X, CircleCheck as CheckCircle, Package, Copy} from 'lucide-react';
 import {api,ApiError} from './api';
 
 const resourceCache=new Map<string,unknown>();
@@ -31,7 +31,11 @@ export function useResource<T>(path:string|null,options?:{cache?:boolean;refresh
  const refreshOnInvalidation=options?.refreshOnInvalidation===true;
  const background=options?.background===true;
  const epoch=useSyncExternalStore(subscribe,()=>cacheEpoch);
- const [stored,setStored]=useState<{path:string;data:T;epoch:number}|null>(null);
+ const [stored,setStored]=useState<{path:string;data:T;epoch:number}|null>(()=>{
+  if(!path||!useCache)return null;
+  const key=`${identityScope}|${path}`;
+  return resourceCache.has(key)?{path,data:resourceCache.get(key) as T,epoch:cacheEpoch}:null;
+ });
  const [failure,setFailure]=useState<{path:string;scope:string;message:string;requestId:string;status?:number}|null>(null);
  const [loading,setLoading]=useState(!!path),[resourcePath,setResourcePath]=useState<string|null>(path),[version,setVersion]=useState(0);
  const reload=useCallback(()=>setVersion(value=>value+1),[]);
@@ -111,17 +115,25 @@ export function ReadStatusBanner({items,hasStaleData}:{items:{label:string;messa
  </div>;
 }
 export function Loading(){return <div className="loading" role="status" aria-label="正在加载" aria-busy="true"><div className="skeleton-lines" aria-hidden="true"><span/><span/><span/></div><span className="loading-message">正在加载资料…</span></div>;}
-export function Empty({children}:{children:ReactNode}){return <div className="empty"><Package size={36} weight="light"/><p>{children}</p></div>;}
+export function Empty({children}:{children:ReactNode}){return <div className="empty"><Package size={36} strokeWidth={1.5}/><p>{children}</p></div>;}
 export function Badge({children,tone='neutral'}:{children:ReactNode;tone?:string}){return <span className={'badge '+tone}>{children}</span>;}
-export function Modal({title,onClose,children,position='center',busy=false,footer,className=''}:{title:string;onClose:()=>void;children:ReactNode;position?:'center'|'right';busy?:boolean;footer?:ReactNode;className?:string}){
+export function Modal({title,onClose,children,position='center',busy=false,footer,className='',onPaste}:{title:string;onClose?:()=>void;children:ReactNode;position?:'center'|'right';busy?:boolean;footer?:ReactNode;className?:string;onPaste?:React.ClipboardEventHandler<HTMLDialogElement>}){
  const ref=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLElement|null>(null),backdropDown=useRef(false),titleId=useId();
- useEffect(()=>{
-  trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;ref.current?.showModal();
-  const safe=ref.current?.querySelector<HTMLElement>('[data-dialog-safe-focus]');
-  (safe??ref.current?.querySelector<HTMLElement>('.modal-head button'))?.focus({preventScroll:true});
-  return()=>{ref.current?.close();trigger.current?.focus();};
+ useLayoutEffect(()=>{
+  const dialog=ref.current!;
+  trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  dialog.showModal();
+  const safe=dialog.querySelector<HTMLElement>('[data-dialog-safe-focus]:not(:disabled)');
+  (safe??dialog.querySelector<HTMLElement>('.modal-head button:not(:disabled)'))?.focus({preventScroll:true});
+  return()=>{
+   dialog.close();
+   if(trigger.current?.isConnected&&!trigger.current.matches(':disabled'))trigger.current.focus({preventScroll:true});
+  };
  },[]);
- return <dialog className={`modal ${position==='right'?'modal-right':''} ${className}`} ref={ref} onCancel={event=>{event.preventDefault();if(!busy)onClose();}} onPointerDown={event=>{backdropDown.current=event.target===event.currentTarget;}} onClick={event=>{if(!busy&&backdropDown.current&&event.target===event.currentTarget)onClose();backdropDown.current=false;}} aria-label={title} aria-labelledby={titleId}><div className="modal-head"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" aria-label="关闭弹窗" disabled={busy} onClick={()=>{if(!busy)onClose();}}><X size={22}/></button></div><div className="modal-body">{children}</div>{footer&&<div className="modal-footer">{footer}</div>}</dialog>;
+ return <dialog className={`modal ${position==='right'?'modal-right':''} ${className}`} ref={ref} onPaste={onPaste} onCancel={event=>{event.preventDefault();if(!busy)onClose?.();}} onPointerDown={event=>{backdropDown.current=event.target===event.currentTarget;}} onClick={event=>{if(!busy&&backdropDown.current&&event.target===event.currentTarget)onClose?.();backdropDown.current=false;}} aria-label={title} aria-labelledby={titleId}>
+  <div className="modal-head"><h2 id={titleId}>{title}</h2>{onClose&&<button type="button" className="icon-button" aria-label="关闭弹窗" disabled={busy} onClick={onClose}><X size={22}/></button>}</div>
+  <div className="modal-body">{children}</div>{footer&&<div className="modal-footer">{footer}</div>}
+ </dialog>;
 }
 export function Feedback({error,requestId,success}:{error?:string;requestId?:string;success?:string}){return <>{error&&<ErrorBox message={error} requestId={requestId}/>}<div aria-live="polite">{success&&<div className="alert success"><CheckCircle size={20}/>{success}</div>}</div></>;}
 export function PageHead({eyebrow:_eyebrow,title,description:_description,action,status}:{eyebrow?:string;title:string;description?:string;action?:ReactNode;status?:ReactNode}){return <div className="page-head"><div className="page-head-copy"><div className="page-title-row"><h1>{title}</h1>{status}</div></div>{action&&<div className="page-head-actions">{action}</div>}</div>;}

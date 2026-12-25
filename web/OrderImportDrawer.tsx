@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState,type ClipboardEvent,type DragEvent} from 'react';
-import {DownloadSimple,FileXls,Trash,UploadSimple} from '@phosphor-icons/react';
-import {api,ApiError,type Supplier} from './api';
-import {Feedback,Modal,useResource} from './common';
-import {SelectField} from './components/SelectField';
+import {Download as DownloadSimple, FileSpreadsheet as FileXls, Trash2 as Trash, Upload as UploadSimple} from 'lucide-react';
+import {api,ApiError} from './api';
+import {Feedback,Modal} from './common';
+import {BusinessImage,useOrderImagePreview} from './OrderImagePreview';
 import {
  isOrderImportImageField,
  ORDER_IMPORT_BYTES,
@@ -23,6 +23,7 @@ type NormalizedPreviewRow={
 };
 
 type NormalizedPreview={
+ supplierName:string;
  rows:NormalizedPreviewRow[];
  validCount:number;
  imageCount:number;
@@ -108,42 +109,38 @@ async function normalizePreview(raw:OrderImportPreview):Promise<NormalizedPrevie
  for(const entry of raw.rows){
   const errors=[...entry.errors];
   const images:OrderImportCommitImages={};
-  for(const [slot,label] of [['productImage','产品图片'],['finalConfirmImage','最终确认图片']] as const){
-   const candidate=entry.images?.[slot];
-   if(!candidate)continue;
+  const candidate=entry.images?.productImage;
+  if(candidate){
    try{
-    images[slot]=await cropImportImageIfNeeded(candidate);
+    images.productImage=await cropImportImageIfNeeded(candidate);
     imageCount+=1;
    }catch(reason){
-    errors.push(`${label}：${reason instanceof Error?reason.message:'图片裁剪失败，请检查图片后重试'}`);
+    errors.push(`产品图片：${reason instanceof Error?reason.message:'图片裁剪失败，请检查图片后重试'}`);
    }
   }
-  const hasImages=Boolean(images.productImage||images.finalConfirmImage);
+  const hasImages=Boolean(images.productImage);
   rows.push({row:entry.row,values:entry.values,errors,...(hasImages?{images}:{})});
  }
  const validCount=rows.filter(entry=>entry.errors.length===0).length;
- return {rows,validCount,imageCount};
+ return {supplierName:raw.supplierName,rows,validCount,imageCount};
 }
 
 export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreated:(count:number)=>void}){
- const suppliers=useResource<Supplier[]>('/suppliers');
- const available=(suppliers.data??[]).filter(entry=>entry.active).map(({id,name})=>({value:id,label:name}));
- const [supplierId,setSupplierId]=useState('');
  const [selectedFile,setSelectedFile]=useState<File|null>(null);
  const [dragging,setDragging]=useState(false);
  const [preview,setPreview]=useState<NormalizedPreview|null>(null);
- const [lightbox,setLightbox]=useState<{url:string;title:string}|null>(null);
+ const imageViewer=useOrderImagePreview();
  const [busy,setBusy]=useState<'preview'|'submit'|null>(null);
  const [retrying,setRetrying]=useState(false);
  const [downloading,setDownloading]=useState(false);
  const [downloadError,setDownloadError]=useState('');
  const [error,setError]=useState('');
  const [requestId,setRequestId]=useState('');
- const submission=useRef<{supplierId:string;rows:OrderImportCommitRow[];key:string}|null>(null);
+ const submission=useRef<{supplierId:string;supplierName:string;rows:OrderImportCommitRow[];key:string}|null>(null);
  const working=useRef(false);
  const dragDepth=useRef(0);
  const fileInput=useRef<HTMLInputElement>(null);
- const canConfirm=Boolean(supplierId&&preview&&preview.validCount===preview.rows.length);
+ const canConfirm=Boolean(preview&&preview.validCount===preview.rows.length);
  const locked=Boolean(busy||retrying);
 
  async function downloadTemplate(){
@@ -161,20 +158,20 @@ export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreate
   }finally{setDownloading(false);}
  }
 
- async function runPreview(file:File,targetSupplierId:string){
-  if(working.current||!targetSupplierId)return;
+ async function runPreview(file:File){
+  if(working.current)return;
   working.current=true;
   setBusy('preview');setError('');setRequestId('');setPreview(null);submission.current=null;
   try{
    const encoded=await readExcelFile(file);
-   const rawResult=await api<OrderImportPreview>('/orders/import/preview','POST',{supplierId:targetSupplierId,file:encoded},{timeoutMs:60_000});
+   const rawResult=await api<OrderImportPreview>('/orders/import/preview','POST',{file:encoded},{timeoutMs:60_000});
    const normalized=await normalizePreview(rawResult);
    const rows:OrderImportCommitRow[]=normalized.rows.map(({row,values,images})=>({
     row,
     cells:values,
-    ...(images&&(images.productImage||images.finalConfirmImage)?{images}:{}),
+    ...(images?.productImage?{images}:{}),
    }));
-   submission.current={supplierId:targetSupplierId,rows,key:globalThis.crypto?.randomUUID?.()??`import-${Date.now()}-${Math.random().toString(36).slice(2)}`};
+   submission.current={supplierId:rawResult.supplierId,supplierName:rawResult.supplierName,rows,key:globalThis.crypto?.randomUUID?.()??`import-${Date.now()}-${Math.random().toString(36).slice(2)}`};
    setPreview(normalized);
   }catch(reason){
    setError(reason instanceof Error?reason.message:'无法读取文件，请重新上传');
@@ -193,7 +190,7 @@ export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreate
    return;
   }
   setSelectedFile(file);
-  if(supplierId)void runPreview(file,supplierId);
+  void runPreview(file);
  }
 
  function clearFile(){
@@ -276,18 +273,11 @@ export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreate
   <Modal title="新建采购订单" onClose={onClose} busy={Boolean(busy)} position="center" className="order-import-modal" footer={footer}>
    <div className="order-import-card">
     <FileXls className="order-import-file-icon" size={28} aria-hidden="true"/>
-    <div><strong>采购订单新增模板</strong><p>每行一笔，支持嵌入产品图片和最终确认图片，每份文件最多 {ORDER_IMPORT_LIMIT} 笔。</p></div>
+    <div><strong>新增待下发订单</strong><p>按合同内的供应商名称匹配档案，每行新增一笔。图片列只作为产品图片。</p></div>
     <button type="button" className="button" onClick={()=>void downloadTemplate()} disabled={downloading}><DownloadSimple size={16}/>{downloading?'正在下载…':'下载 Excel 模板'}</button>
    </div>
    {downloadError&&<Feedback error={downloadError}/>}
    <div className="order-import-upload">
-    <SelectField label="本次新增的供应商" value={supplierId} onChange={value=>{
-     setSupplierId(value);setPreview(null);setError('');setRequestId('');submission.current=null;
-     if(value&&selectedFile)void runPreview(selectedFile,value);
-    }}
-     options={available} placeholder="请选择供应商" unavailable={locked?'正在处理本次文件':suppliers.loading?'正在加载供应商…':undefined}/>
-    {suppliers.error&&<Feedback error={suppliers.error} requestId={suppliers.errorRequestId}/>}
-    <p className="hint">同一文件内的订单集中新增至所选供应商。</p>
     <input ref={fileInput} className="visually-hidden" type="file" aria-label="上传 Excel 文件" tabIndex={-1} disabled={locked} accept=".xlsx" onChange={event=>{
      const file=event.currentTarget.files?.[0]??null;event.currentTarget.value='';acceptFile(file);
     }}/>
@@ -306,7 +296,7 @@ export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreate
        <span className="order-import-file-badge" aria-hidden="true"><FileXls size={22}/></span>
        <div className="order-import-file-meta">
         <strong title={selectedFile.name}>{selectedFile.name}</strong>
-        <span>{formatFileSize(selectedFile.size)}{!supplierId?' · 请先选择上方供应商以开始校验':busy==='preview'?' · 正在校验…':preview?` · ${preview.validCount}/${preview.rows.length} 笔通过${preview.imageCount?` · 含 ${preview.imageCount} 张图片`:''}`:''}</span>
+        <span>{formatFileSize(selectedFile.size)}{busy==='preview'?' · 正在核对合同并匹配供应商…':preview?` · ${preview.supplierName} · ${preview.validCount}/${preview.rows.length} 笔通过${preview.imageCount?` · 含 ${preview.imageCount} 张产品图片`:''}`:''}</span>
        </div>
        <div className="order-import-file-actions">
         <button type="button" className="button" disabled={locked} onClick={()=>fileInput.current?.click()}><UploadSimple size={15}/>更换文件</button>
@@ -316,8 +306,9 @@ export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreate
      ):(
       <button type="button" className="order-import-dropzone-trigger" disabled={locked} onClick={()=>fileInput.current?.click()}>
        <span className="order-import-dropzone-icon" aria-hidden="true"><UploadSimple size={22}/></span>
-       <strong>{dragging?'松开鼠标即可上传 Excel 文件':'点击选择文件，或拖拽 / Ctrl+V 粘贴到此处'}</strong>
-       <small>支持 .xlsx 格式 · 30 MB 以内 · 支持产品图片和最终确认图片 · 也可先上传再选择供应商</small>
+       <strong>{dragging?'松开鼠标即可上传 Excel 文件':'选择 Excel 文件'}</strong>
+       {!dragging&&<span className="order-upload-shortcuts">也可拖入文件或按 Ctrl+V 粘贴</span>}
+       <small>.xlsx 格式 · 30 MB 以内 · 最多 {ORDER_IMPORT_LIMIT} 笔</small>
       </button>
      )}
     </div>
@@ -330,35 +321,27 @@ export function OrderImportDrawer({onClose,onCreated}:{onClose:()=>void;onCreate
     <ol aria-label="Excel 订单行">
      {preview.rows.map(entry=>{
       const productImg=entry.images?.productImage;
-      const finalImg=entry.images?.finalConfirmImage;
       return <li key={entry.row}>
        <div className="order-import-preview-row"><span>第 {entry.row} 行</span><strong>{entry.values[0]||'采购单号未填'}</strong><span>{entry.values[1]||'SKU 未填'}</span><span>{entry.values[4]?`${entry.values[4]} ${entry.values[5]||'件'}`:'数量未填'}</span></div>
-       {(productImg||finalImg)&&<div className="order-import-preview-images">
-        {productImg&&<button type="button" className="order-import-thumb-chip" onClick={()=>setLightbox({url:imageDataUrl(productImg),title:`第 ${entry.row} 行 · 产品图片`})}>
-         <img src={imageDataUrl(productImg)} alt={`第 ${entry.row} 行产品图片`}/>
+       {productImg&&<div className="order-import-preview-images">
+        <button type="button" className="order-import-thumb-chip" onClick={()=>imageViewer?.open({url:imageDataUrl(productImg),name:`第 ${entry.row} 行 · 产品图片`})}>
+         <BusinessImage src={imageDataUrl(productImg)} alt={`第 ${entry.row} 行产品图片`}/>
          <span>产品图片</span>
-        </button>}
-        {finalImg&&<button type="button" className="order-import-thumb-chip" onClick={()=>setLightbox({url:imageDataUrl(finalImg),title:`第 ${entry.row} 行 · 最终确认图片`})}>
-         <img src={imageDataUrl(finalImg)} alt={`第 ${entry.row} 行最终确认图片`}/>
-         <span>最终确认图片</span>
-        </button>}
+        </button>
        </div>}
        {entry.errors.length>0&&<p>{entry.errors.join('、')}</p>}
        <details><summary>查看该行字段</summary><dl>{ORDER_IMPORT_FIELDS.slice(2).map(([key,label],index)=>{
         if(isOrderImportImageField(key)){
          const img=entry.images?.[key];
-         return <div key={label}><dt>{label}</dt><dd>{img?<button type="button" className="order-import-thumb-inline" onClick={()=>setLightbox({url:imageDataUrl(img),title:`第 ${entry.row} 行 · ${label}`})}><img src={imageDataUrl(img)} alt={`第 ${entry.row} 行${label}`}/><span>查看大图</span></button>:(entry.values[index+2]||'—')}</dd></div>;
+         return <div key={label}><dt>{label}</dt><dd>{img?<button type="button" className="order-import-thumb-inline" onClick={()=>imageViewer?.open({url:imageDataUrl(img),name:`第 ${entry.row} 行 · ${label}`})}><BusinessImage src={imageDataUrl(img)} alt={`第 ${entry.row} 行${label}`}/><span>查看大图</span></button>:(entry.values[index+2]||'—')}</dd></div>;
         }
-        return <div key={label}><dt>{label}</dt><dd>{entry.values[index+2]||(key==='unit'?'件（默认）':'—')}</dd></div>;
+        return <div key={label}><dt>{label}</dt><dd>{entry.values[index+2]||(key==='unit'?'件（默认）':key==='orderType'?'大货（默认）':'—')}</dd></div>;
        })}</dl></details>
       </li>;
      })}
     </ol>
    </section>}
-   <p className="hint">确认后统一保存为「待核对下发」。</p>
+   <p className="hint">确认新增只保存为「待下发」，供应商暂不可见。</p>
   </Modal>
-  {lightbox&&<Modal title={lightbox.title} onClose={()=>setLightbox(null)} position="center" className="order-import-lightbox">
-   <div className="order-import-lightbox-body"><img src={lightbox.url} alt={lightbox.title}/></div>
-  </Modal>}
  </>;
 }

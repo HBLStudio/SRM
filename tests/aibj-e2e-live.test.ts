@@ -166,7 +166,7 @@ test('双端真实 HTTP 联调闭环：四类合同推送、回执查询、接�
   assert.equal(silverAfterWithdraw.sourceConflict,true);
   assert.equal(silverAfterWithdraw.effectiveQuantity,'120.0000');
 
-  // 4) Incomplete attachments ('待补') keeps publish blocked even when attachment list is empty
+  // 4) Missing source images do not block dispatch; the purchaser fills the number and publishes
   const eIncomplete=event('live-incomplete-1',1,'30','易发配件');
   eIncomplete.合同永久编号='live-contract-incomplete';
   eIncomplete.合同快照.合同永久编号='live-contract-incomplete';
@@ -176,8 +176,7 @@ test('双端真实 HTTP 联调闭环：四类合同推送、回执查询、接�
   assert.equal((await pushReal(eIncomplete)).status,200);
   const incOrderId=(await f.db.query("SELECT id FROM orders WHERE source_id='live-contract-incomplete'")).rows[0].id;
   const incPub=await f.app.inject({method:'POST',url:`/api/orders/${incOrderId}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-LIVE-INC-001'}});
-  assert.equal(incPub.statusCode,409);
-  assert.match(incPub.json().message,/附件待拉取核验/);
+  assert.equal(incPub.statusCode,200,incPub.body);
  }finally{
   await new Promise<void>(resolve=>aibjServer.close(()=>resolve()));
   await f.close();

@@ -3,8 +3,10 @@ import {
  supplierAccountPayloadSchema,userActivePayloadSchema,resetPasswordPayloadSchema,
  createSupplierPayloadSchema,updateSupplierPayloadSchema,handoverSupplierPayloadSchema,
  createOrderPayloadSchema,updateOrderPayloadSchema,publishOrderPayloadSchema,uploadOrderImagePayloadSchema,
- orderLinkPayloadSchema,proposeChangePayloadSchema,settlementPayloadSchema,revisionPayloadSchema,
- shipmentDraftPayloadSchema,shipmentCommitPayloadSchema
+ proxyConfirmContractNoticePayloadSchema,
+ settlementPayloadSchema,revisionPayloadSchema,
+ shipmentDraftPayloadSchema,shipmentCommitPayloadSchema,
+ batchShipmentCommitPayloadSchema,batchProgressPayloadSchema,batchNotifiedPayloadSchema
 } from './contracts.js';
 
 type Schema={parse:(value:unknown)=>unknown};
@@ -24,12 +26,14 @@ function schemaFor(path:string,method:string):Schema|null{
  if(method==='PATCH'&&/^\/orders\/[^/]+$/.test(normalized))return updateOrderPayloadSchema;
  if(method==='POST'&&/^\/orders\/[^/]+\/publish$/.test(normalized))return publishOrderPayloadSchema;
  if(method==='POST'&&/^\/orders\/[^/]+\/images$/.test(normalized))return uploadOrderImagePayloadSchema;
- if(method==='POST'&&/^\/orders\/[^/]+\/link$/.test(normalized))return orderLinkPayloadSchema;
- if(method==='POST'&&/^\/orders\/[^/]+\/changes$/.test(normalized))return proposeChangePayloadSchema;
+ if(method==='POST'&&/^\/contract-notices\/[^/]+\/proxy-confirm$/.test(normalized))return proxyConfirmContractNoticePayloadSchema;
  if(method==='POST'&&/^\/changes\/[^/]+\/settlement$/.test(normalized))return settlementPayloadSchema;
  if(method==='POST'&&/^\/changes\/[^/]+\/(accept|reject)$/.test(normalized))return revisionPayloadSchema;
  if(method==='PUT'&&/^\/orders\/[^/]+\/draft$/.test(normalized))return shipmentDraftPayloadSchema;
  if(method==='POST'&&/^\/orders\/[^/]+\/shipments$/.test(normalized))return shipmentCommitPayloadSchema;
+ if(method==='POST'&&normalized==='/shipments/batch')return batchShipmentCommitPayloadSchema;
+ if(method==='POST'&&normalized==='/orders/batch-progress')return batchProgressPayloadSchema;
+ if(method==='POST'&&normalized==='/changes/batch-notified')return batchNotifiedPayloadSchema;
  return null;
 }
 

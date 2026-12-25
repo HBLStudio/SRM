@@ -32,6 +32,7 @@ export const ORDER_SORTS:readonly OrderSortRuleDef[]=[
  {field:'totalSilverWeight',label:'总银重',ascending:'totalSilverWeight:asc',descending:'totalSilverWeight:desc',ascLabel:'从轻到重',descLabel:'从重到轻',defaultDirection:'descending'},
  {field:'laborFee',label:'工费',ascending:'laborFee:asc',descending:'laborFee:desc',ascLabel:'从低到高',descLabel:'从高到低',defaultDirection:'descending'},
  {field:'versionFee',label:'版费',ascending:'versionFee:asc',descending:'versionFee:desc',ascLabel:'从低到高',descLabel:'从高到低',defaultDirection:'descending'},
+ {field:'sampleFee',label:'样品费',ascending:'sampleFee:asc',descending:'sampleFee:desc',ascLabel:'从低到高',descLabel:'从高到低',defaultDirection:'descending'},
  {field:'totalAmount',label:'合计',ascending:'totalAmount:asc',descending:'totalAmount:desc',ascLabel:'从低到高',descLabel:'从高到低',defaultDirection:'descending'},
  {field:'follower',label:'跟单员',ascending:'follower:asc',descending:'follower:desc',ascLabel:'A→Z',descLabel:'Z→A',defaultDirection:'ascending'},
  {field:'status',label:'状态',ascending:'status:asc',descending:'status:desc',ascLabel:'升序',descLabel:'降序',defaultDirection:'ascending'},

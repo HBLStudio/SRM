@@ -1,11 +1,52 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {fixture,headers} from './helpers.js';import {seedUsers,login} from './fixtures.js';import {event,signed,digest} from './events.js';
+import {adoptCurrentSnapshotImages} from '../server/source-order-details.js';
 test('推送持久接收后返回回执，重复不建单，回执可查',async()=>{
  const f=await fixture();try{await seedUsers(f.db);const e=event();
  const send=()=>f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,e),payload:e});
  const first=await send();assert.equal(first.statusCode,200);const second=await send();assert.equal(second.json().接收凭证,first.json().接收凭证);assert.equal((await f.db.query('SELECT * FROM orders')).rowCount,1);
  const path='/api/integrations/aibj/receipts/event-1';const receipt=await f.app.inject({url:path,headers:signed(f.config,e,path,'GET')});assert.equal(receipt.statusCode,200);assert.equal(receipt.json().接收凭证,first.json().接收凭证);
  }finally{await f.close();}
+});
+test('试用期有无供应商账号都接收合同，重复推送不开户、不代替采购下发',async()=>{
+ const context=await fixture();
+ try{
+  await seedUsers(context.db);
+  await context.db.query("INSERT INTO suppliers(id,source_id,name,buyer_id) VALUES('offline','offline-source','线下供应商','buyer')");
+  const buyer=await login(context.app,'buyer');
+  const supplier=await login(context.app,'supplier');
+  const other=await login(context.app,'supplier2');
+  const online=event('online-contract');
+  const offline=event('offline-contract');
+  offline.合同永久编号='offline-contract';
+  Object.assign(offline.合同快照,{合同永久编号:offline.合同永久编号,明细永久编号:'offline-item',合同显示编号:'CG-OFFLINE',供应商永久编号:'offline-source',供应商名称:'线下供应商'});
+  offline.内容摘要=digest(offline.合同快照);
+  for(const contract of [online,offline]){
+   const send=()=>context.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(context.config,contract),payload:contract});
+   const receipt=await send();
+   assert.equal(receipt.statusCode,200,receipt.body);
+   assert.equal(receipt.json().业务处理状态,'待业务核对');
+   assert.equal((await send()).json().接收凭证,receipt.json().接收凭证);
+  }
+  const orders=await context.db.query('SELECT id,supplier_id,status,purchase_no,published_at FROM orders ORDER BY supplier_id');
+  assert.deepEqual(orders.rows.map(row=>row.supplier_id),['offline','supplier']);
+  assert.equal((await context.db.query("SELECT 1 FROM app_users WHERE supplier_id='offline'")).rowCount,0);
+  for(const order of orders.rows){
+   assert.equal(order.status,'review');
+   assert.equal(order.purchase_no,null);
+   assert.equal(order.published_at,null);
+   const detail=(cookie:string)=>context.app.inject({url:`/api/orders/${order.id}`,headers:headers(cookie)});
+   assert.equal((await detail(buyer)).statusCode,200);
+   assert.equal((await detail(supplier)).statusCode,404);
+   assert.equal((await detail(other)).statusCode,404);
+   if(order.supplier_id==='supplier'){
+    const issued=await context.app.inject({method:'POST',url:`/api/orders/${order.id}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-PARALLEL-1'}});
+    assert.equal(issued.statusCode,200,issued.body);
+    assert.equal((await detail(supplier)).statusCode,200);
+    assert.equal((await detail(other)).statusCode,404);
+   }
+  }
+ }finally{await context.close();}
 });
 test('拒绝签名篡改、过期、环境错配及敏感未知字段',async()=>{
  const f=await fixture();try{const e=event();const path='/api/integrations/aibj/contract-events';
@@ -80,5 +121,59 @@ test('支持四类合同枚举并拒绝旧两类合同类型',async()=>{
   (legacy.合同快照 as any).合同类型='普通合同';
   legacy.合同永久编号='contract-legacy';legacy.合同快照.合同永久编号='contract-legacy';legacy.内容摘要=digest(legacy.合同快照);
   assert.equal((await send(legacy)).statusCode,400);
+ }finally{await f.close();}
+});
+test('已下发订单收到尚达 PCM 图片新版本后自动记录附件变更，重复事件不重复建记录',async()=>{
+ const f=await fixture();
+ try{
+  await seedUsers(f.db);
+  const buyer=await login(f.app,'buyer');
+  const path='/api/integrations/aibj/contract-events';
+  const send=(e:any)=>f.app.inject({method:'POST',url:path,headers:signed(f.config,e),payload:e});
+  const first=event('image-auto-first',1,'100');
+  first.合同快照.图片栏状态={产品图:'有值',最终确认图片:'未填写'};
+  first.合同快照.附件清单=[{
+   附件编号:'product-v1',归属合同:'contract-1',分类:'产品',文件名:'product-v1.png',
+   实际类型:'image/png',字节数:10,内容摘要:'a'.repeat(64),资料版本:'version-1',可见范围:'供应商可见',
+  }];
+  first.内容摘要=digest(first.合同快照);
+  assert.equal((await send(first)).statusCode,200);
+  const orderId=(await f.db.query("SELECT id FROM orders WHERE source_id='contract-1'")).rows[0].id;
+  await f.db.query(`UPDATE order_attachments SET status='verified',actual_digest=expected_digest,storage_path='old-image.png',adopted=true
+   WHERE order_id=$1 AND attachment_id='product-v1'`,[orderId]);
+  const published=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-IMAGE-AUTO'}});
+  assert.equal(published.statusCode,200,published.body);
+
+  const second=event('image-auto-second',2,'100');
+  second.合同快照.图片栏状态={产品图:'有值',最终确认图片:'未填写'};
+  second.合同快照.附件清单=[{
+   附件编号:'product-v2',归属合同:'contract-1',分类:'产品',文件名:'product-v2.png',
+   实际类型:'image/png',字节数:10,内容摘要:'b'.repeat(64),资料版本:'version-2',可见范围:'供应商可见',
+  }];
+  second.合同快照.最近相关导出批次='batch-image-v2';
+  second.内容摘要=digest(second.合同快照);
+  const received=await send(second);
+  assert.equal(received.statusCode,200,received.body);
+
+  const notice=(await f.db.query('SELECT changes,seq FROM contract_notices WHERE order_id=$1',[orderId])).rows;
+  assert.equal(notice.length,1);
+  assert.equal(notice[0].seq,'2');
+  assert.deepEqual(notice[0].changes,[{label:'附件',before:'原版',after:'新版'}]);
+  const current=(await f.db.query('SELECT source_snapshot,latest_change_seq,pending_ack_count FROM orders WHERE id=$1',[orderId])).rows[0];
+  assert.equal(current.latest_change_seq,'2');
+  assert.equal(current.pending_ack_count,1);
+  assert.equal(current.source_snapshot.附件清单[0].附件编号,'product-v2');
+  const visibleBeforeValidation=(await f.db.query('SELECT attachment_id FROM order_attachments WHERE order_id=$1 AND adopted ORDER BY attachment_id',[orderId])).rows;
+  assert.deepEqual(visibleBeforeValidation,[{attachment_id:'product-v1'}]);
+
+  await f.db.query(`UPDATE order_attachments SET status='verified',actual_digest=expected_digest,storage_path='new-image.png'
+   WHERE order_id=$1 AND attachment_id='product-v2'`,[orderId]);
+  await adoptCurrentSnapshotImages(f.db,orderId,second.合同快照);
+  const visibleAfterValidation=(await f.db.query('SELECT attachment_id FROM order_attachments WHERE order_id=$1 AND adopted ORDER BY attachment_id',[orderId])).rows;
+  assert.deepEqual(visibleAfterValidation,[{attachment_id:'product-v2'}]);
+
+  const repeated=await send(second);
+  assert.equal(repeated.statusCode,200,repeated.body);
+  assert.equal((await f.db.query('SELECT count(*)::int AS count FROM contract_notices WHERE order_id=$1',[orderId])).rows[0].count,1);
  }finally{await f.close();}
 });

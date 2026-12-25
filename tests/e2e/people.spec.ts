@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './e2e-test';
 
 const employee={id:'internal-person',name:'测试采购',username:'internal-login',role:'superadmin',supplierId:null,mustChangePassword:false,avatarUrl:'https://avatar.example/portrait.png'};
 const portrait='<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="#17684d"/><circle cx="36" cy="28" r="12" fill="#fff"/><path d="M14 68c0-24 44-24 44 0" fill="#fff"/></svg>';
@@ -11,7 +11,7 @@ test.beforeEach(async({page})=>{
  await page.route('**/api/admin/users',route=>route.fulfill({json:[{id:'demo',display_name:'林采购',role:'buyer',active:true}]}));
 });
 
-test('交接负责人选择已授权飞书人员并显示当前用户头像',async({page})=>{
+test('交接负责人选择已授权飞书人员并显示当前用户头像',async({page},info)=>{
  await page.route('**/api/admin/buyers',route=>route.fulfill({json:[{id:'real-buyer',name:'公司真实采购',avatarUrl:null}]}));
  await page.goto('/suppliers');
  const avatar=page.getByRole('img',{name:'测试采购的头像'});
@@ -21,7 +21,14 @@ test('交接负责人选择已授权飞书人员并显示当前用户头像',asy
  const select=page.getByRole('combobox',{name:'采购负责人',exact:true});
  await select.click();await expect(page.getByRole('option')).toHaveCount(1);await expect(page.getByRole('option')).toHaveAccessibleName('公司真实采购');
  await page.keyboard.press('Enter');await expect(select).toContainText('公司真实采购');
- await page.screenshot({path:'.local/screenshots/people-handover.png',fullPage:true});
+ const dialog=page.getByRole('dialog',{name:'交接采购负责人'});
+ await expect(dialog.getByText('测试供应商',{exact:true})).toBeVisible();
+ await expect(dialog.getByText('原采购负责人：原负责人')).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'确认交接'})).toBeVisible();
+ await page.screenshot({path:info.outputPath('people-handover.png')});
+ await page.setViewportSize({width:320,height:720});
+ await expect(dialog.getByRole('button',{name:'确认交接'})).toBeInViewport({ratio:1});
+ await page.screenshot({path:info.outputPath('people-handover-320.png')});
 });
 
 test('没有已授权采购人员时引导配置内部角色，不显示演示人员',async({page})=>{
@@ -43,7 +50,8 @@ test('建立供应商时未选采购负责人会阻止保存并聚焦负责人�
  });
  await page.route('**/api/admin/buyers',route=>route.fulfill({json:[{id:'real-buyer',name:'公司真实采购',avatarUrl:null}]}));
  await page.goto('/suppliers');
- await page.getByRole('button',{name:'建立供应商档案'}).click();
+ await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'建立供应商档案'}).click();
  await page.getByLabel('供应商名称').fill('新供应商');
  await page.getByLabel('尚达 PCM 供应商永久编号').fill('supplier-source-01');
  await page.getByRole('button',{name:'保存更改',exact:true}).click();

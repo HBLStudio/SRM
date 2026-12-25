@@ -36,12 +36,15 @@ function selectExportFields(raw:unknown,allowed:readonly ExportFieldDef[]):Expor
 }
 
 function orderStatusText(dto:ReturnType<typeof orderDto>):string{
- if(dto.status==='review')return '待采购核对';
+ if(dto.status==='review')return '待下发';
  if(dto.productionState==='pause_requested')return '要求暂停生产';
  if(dto.productionState==='resume_requested')return '待确认恢复生产';
+ if(dto.shortClosedAt)return `短缺结单（短缺 ${formatQty(dto.shortClosedQuantity)}）`;
  if(dto.remainingQuantity===null||dto.effectiveQuantity===null)return '待核对数量';
- if(isQtyZero(dto.remainingQuantity))return '已发齐';
- return isQtyPositive(dto.shippedQuantity)?'部分发货':'待发货';
+ if(isQtyZero(dto.remainingQuantity)){
+  return isQtyPositive(dto.overShippedQuantity)?`已发齐（超发 +${formatQty(dto.overShippedQuantity)}）`:'已发齐';
+ }
+ return '待发货';
 }
 
 export async function registerExport(app:FastifyInstance,db:Database){
@@ -52,7 +55,7 @@ export async function registerExport(app:FastifyInstance,db:Database){
   const imageColumns=[fields.some(field=>field.key==='productImage')?PRODUCT_IMAGE_SQL:null,fields.some(field=>field.key==='finalConfirmImage')?FINAL_IMAGE_SQL:null].filter(Boolean);
   const rows=(await db.query(
    `SELECT o.id,o.purchase_no,o.display_no,o.source_batch_no,o.order_source,o.purchase_date,o.execution,o.status,o.production_state,
-    o.effective_quantity,o.source_quantity,o.shipped_quantity,s.name AS supplier_name${fields.some(field=>field.key==='follower')&&u.role!=='supplier'?`, ${FOLLOWER_NAME_SQL} AS follower_name`:''}${imageColumns.map(column=>`, ${column}`).join('')}
+    o.effective_quantity,o.source_quantity,o.shipped_quantity,o.approved_over_quantity,o.short_closed_quantity,o.short_closed_at,o.short_closed_reason,s.name AS supplier_name${fields.some(field=>field.key==='follower')&&u.role!=='supplier'?`, ${FOLLOWER_NAME_SQL} AS follower_name`:''}${imageColumns.map(column=>`, ${column}`).join('')}
     FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id
     WHERE ${where} ORDER BY ${orderBy} LIMIT ${MAX_EXPORT_ROWS}`,
    params
@@ -81,6 +84,7 @@ export async function registerExport(app:FastifyInstance,db:Database){
     totalSilverWeight:d.totalSilverWeight??'',
     laborFee:d.laborFee??'',
     versionFee:d.versionFee??'',
+    sampleFee:d.sampleFee??'',
     totalAmount:d.totalAmount??'',
     follower:d.follower??'',
     notes:d.notes??'',
@@ -108,7 +112,7 @@ export async function registerExport(app:FastifyInstance,db:Database){
     ${PRODUCT_IMAGE_SQL},
     o.effective_quantity AS "orderEffectiveQuantity",
     sh.quantity,sh.single_silver_weight AS "singleSilverWeight",sh.total_silver_weight AS "totalSilverWeight",sh.stone_weight AS "stoneWeight",
-    sh.shipped_on::text AS "shippedOn",u.display_name AS "actorName",sh.note
+    sh.shipped_on::text AS "shippedOn",sh.next_shipment_date::text AS "nextShipmentDate",u.display_name AS "actorName",sh.note
     FROM shipments sh
     JOIN orders o ON o.id=sh.order_id
     LEFT JOIN suppliers s ON s.id=o.supplier_id
@@ -130,6 +134,7 @@ export async function registerExport(app:FastifyInstance,db:Database){
    totalSilverWeight:r.totalSilverWeight??'',
    stoneWeight:r.stoneWeight??'',
    shippedOn:r.shippedOn??'',
+   nextShipmentDate:r.nextShipmentDate??'',
    actorName:r.actorName??'',
    note:r.note??''
   }));

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './e2e-test';
 
 const admin={id:'super',name:'测试超管',role:'superadmin',supplierId:null,mustChangePassword:false,avatarUrl:null};
 const buyer={id:'buyer',name:'已添加采购',avatarUrl:'https://avatar.example/buyer.svg'};
@@ -19,7 +19,10 @@ for(const entry of ['建立供应商档案','交接负责人','分配供应商�
   if(entry==='交接负责人'){
    await page.getByRole('heading',{name:supplier.name,exact:true}).click({button:'right'});
    await page.getByRole('menuitem',{name:'交接负责人',exact:true}).click();
-  }else await page.getByRole('button',{name:entry,exact:true}).click();
+  }else{
+   await page.getByRole('button',{name:'菜单',exact:true}).click();
+   await page.getByRole('menuitem',{name:entry,exact:true}).click();
+  }
   const dialog=page.getByRole('dialog');
   if(entry==='分配供应商账号'){
    const suppliers=dialog.getByRole('combobox',{name:'所属供应商'});
@@ -43,7 +46,8 @@ for(const state of ['未提供头像','头像加载失败']){
  test(`采购员${state}时，候选和选中结果使用姓名占位`,async({page})=>{
   await page.route('**/api/admin/buyers',route=>route.fulfill({json:[{...buyer,avatarUrl:state==='未提供头像'?null:buyer.avatarUrl}]}));
   if(state==='头像加载失败')await page.route('https://avatar.example/**',route=>route.abort());
-  await page.goto('/suppliers');await page.getByRole('button',{name:'建立供应商档案',exact:true}).click();
+  await page.goto('/suppliers');await page.getByRole('button',{name:'菜单',exact:true}).click();
+  await page.getByRole('menuitem',{name:'建立供应商档案',exact:true}).click();
   const select=page.getByRole('combobox',{name:'采购负责人',exact:true});await select.click();
   const option=page.getByRole('option',{name:buyer.name,exact:true});
   await expect(option.locator('.avatar')).toHaveAttribute('aria-label',`${buyer.name}的姓名占位`);
@@ -58,7 +62,8 @@ test('采购员头像和长姓名在手机及办公屏幕可见，键盘选择�
  await page.route('**/api/admin/buyers',route=>route.fulfill({json:[{...buyer,name}]}));
  for(const width of [375,1440]){
   await page.setViewportSize({width,height:900});await page.goto('/suppliers');
-  await page.getByRole('button',{name:'建立供应商档案',exact:true}).click();
+  await page.getByRole('button',{name:'菜单',exact:true}).click();
+  await page.getByRole('menuitem',{name:'建立供应商档案',exact:true}).click();
   const dialog=page.getByRole('dialog'),select=dialog.getByRole('combobox',{name:'采购负责人',exact:true});
   await expect(select).toHaveAttribute('aria-disabled','false');await select.focus();await page.keyboard.press('Home');
   const option=dialog.getByRole('option',{name,exact:true});
@@ -77,7 +82,8 @@ test('原负责人无效时分配账号可选择已添加采购员，保存时�
  let saved:any=null;
  await page.route('**/api/suppliers',route=>route.fulfill({json:[legacy]}));
  await page.route('**/api/admin/supplier-accounts',route=>{saved=route.request().postDataJSON();return route.fulfill({json:{id:'created'}});});
- await page.goto('/suppliers');await page.getByRole('button',{name:'分配供应商账号',exact:true}).click();
+ await page.goto('/suppliers');await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'分配供应商账号',exact:true}).click();
  const dialog=page.getByRole('dialog');
  await dialog.getByLabel('使用人员姓名').fill('文员');await dialog.getByLabel('登录账号').fill('supplier-login');
  await dialog.getByRole('combobox',{name:'所属供应商'}).click();await dialog.getByRole('option',{name:supplier.name,exact:true}).click();
@@ -87,7 +93,10 @@ test('原负责人无效时分配账号可选择已添加采购员，保存时�
  await select.click();await expect(dialog.getByRole('option')).toHaveCount(2);
  await expect(dialog.getByRole('option',{name:'林采购',exact:true})).toHaveCount(0);
  await dialog.getByRole('option',{name:buyer.name,exact:true}).click();
- await dialog.getByLabel('初始密码（至少6位）').fill('Initial-pass-123');
+ const initialPassword=dialog.getByLabel('初始密码（6 至 128 位）');
+ await expect(initialPassword).toHaveAttribute('minlength','6');
+ await expect(initialPassword).toHaveAttribute('maxlength','128');
+ await initialPassword.fill('Initial-pass-123');
  await page.screenshot({path:'.local/screenshots/buyer-reassignment.png',fullPage:true});
  await dialog.getByRole('button',{name:'保存更改',exact:true}).click();await expect(dialog).toHaveCount(0);
  expect(saved.buyerId).toBe(buyer.id);expect(saved.supplierId).toBe(supplier.id);

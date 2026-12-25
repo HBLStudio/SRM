@@ -1,12 +1,18 @@
-import {test,expect,type Locator} from '@playwright/test';
+import {test,expect,type Locator} from './e2e-test';
 
 const admin={id:'admin',username:'admin',name:'测试管理员',role:'superadmin',supplierId:null,mustChangePassword:false,avatarUrl:null};
 const people=['buyer','follower','admin'].flatMap(role=>[true,false].map(active=>({id:`${role}-${active}`,display_name:`人员-${active?'在用':'停用'}`,role,active})));
 const emptyPage={items:[],total:0,page:1,pageSize:20};
 
+test.beforeEach(async({page})=>{
+ await page.route('**/api/orders/notifications',route=>route.fulfill({json:{total:0,items:[]}}));
+ await page.route('**/api/contract-notices?**',route=>route.fulfill({json:{...emptyPage,pending:0}}));
+ await page.route('**/api/shipment-exceptions?**',route=>route.fulfill({json:{...emptyPage,pendingCount:0}}));
+});
+
 const workbenches=[
  {path:'/orders',field:'状态',choice:'待发货',sortField:'最近更新',sortValue:'updated_asc'},
- {path:'/changes',field:'协商状态',choice:'暂停生产中',parameter:'status',sortField:'提出时间',sortValue:'created_asc'},
+ {path:'/changes',field:'确认状态',choice:'待确认',parameter:'status',sortField:'变更下发时间',sortValue:'issued_asc'},
  {path:'/shipments',field:'发货日期',parameter:'shippedFrom',sortField:'发货日期',sortValue:'shipped_asc'},
  {path:'/suppliers?view=all',field:'合作状态',choice:'合作中',parameter:'view',sortField:'供应商名称',sortValue:'name-desc',remaining:'合作供应商'},
  {path:'/people',section:'采购员名单',field:'账号状态',choice:'已停用',sortField:'姓名',remaining:'人员-停用'},
@@ -42,9 +48,15 @@ for(const viewport of [{width:1697,height:956},{width:320,height:720}]){
   await page.goto('/shipments');
   await expect(page.locator('[data-order-table-scroller]')).toHaveAttribute('data-h-scroll-position','bottom');
   await expect(page.locator('.order-toolbar .list-actions,.page-head-actions')).toHaveCount(0);
+  const leftControls=page.locator('.order-control-row .order-left-controls');
   const settings=page.locator('.order-control-row .order-list-settings');
-  await expect(settings.getByRole('button',{name:'字段配置',exact:true})).toBeVisible();
-  await settings.getByRole('button',{name:'菜单',exact:true}).click();
+  await expect(settings.getByRole('button',{name:'字段配置',exact:true})).toHaveCount(0);
+  const fields=leftControls.getByRole('button',{name:'字段配置',exact:true});
+  await expect(fields).toBeVisible();
+  await fields.press('Tab');
+  await expect(leftControls.getByRole('button',{name:'菜单',exact:true})).toBeFocused();
+  await expect(settings.getByRole('button',{name:'菜单',exact:true})).toHaveCount(0);
+  await leftControls.getByRole('button',{name:'菜单',exact:true}).click();
   await page.getByRole('menuitem',{name:'导出 Excel'}).click();
   await expect(page.getByRole('dialog',{name:'导出出货单'})).toBeVisible();
   await page.keyboard.press('Escape');
@@ -70,9 +82,9 @@ for(const viewport of [{width:1697,height:956},{width:320,height:720}]){
    await page.route('**/api/auth/me',route=>route.fulfill({json:admin}));
    await page.route('**/api/auth/options',route=>route.fulfill({json:{feishuConfigured:true,environment:'development',serverDate:'2026-12-05'}}));
    await page.route('**/api/orders/summary',route=>route.fulfill({json:{metrics:{total:0,review:0,pendingShip:0,replies:0,overdue:0,complete:0},attention:[],attentionTotal:0,supplierNames:[]}}));
-   await page.route(/\/api\/(orders|changes|shipments|integration-events|admin\/audit)\?/,route=>{
+   await page.route(/\/api\/(orders|contract-notices|shipments|integration-events|admin\/audit)\?/,route=>{
     const params=new URL(route.request().url()).searchParams;
-    if(!params.has('status')||params.get('pageSize')!=='1')latestRequest=params;
+    if(params.get('pageSize')!=='1')latestRequest=params;
     return route.fulfill({json:emptyPage});
    });
    await page.route('**/api/suppliers',route=>route.fulfill({json:[{id:'active',name:'合作供应商',active:true},{id:'inactive',name:'停用供应商',active:false}]}));

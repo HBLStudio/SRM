@@ -34,10 +34,15 @@ export function OrderGridResizeHandle({axis,label,size,min,max,step,largeStep,on
   latest.current.onPreview();
  },[]);
  const coordinate=(event:PointerEvent<HTMLDivElement>)=>row?event.clientY:event.clientX;
+ const currentSize=()=>{
+  const autoRow=row?element.current?.closest('tr.record-auto-height'):null;
+  return autoRow?clamp(autoRow.getBoundingClientRect().height):size;
+ };
  const start=(event:PointerEvent<HTMLDivElement>)=>{
   if(event.button!==0||drag.current)return;
   event.preventDefault();event.stopPropagation();
-  drag.current={pointerId:event.pointerId,origin:coordinate(event),size,next:size,cursor:document.body.style.cursor,userSelect:document.body.style.userSelect};
+  const initial=currentSize();
+  drag.current={pointerId:event.pointerId,origin:coordinate(event),size:initial,next:initial,cursor:document.body.style.cursor,userSelect:document.body.style.userSelect};
   event.currentTarget.setPointerCapture(event.pointerId);
   document.body.style.cursor=cursor;document.body.style.userSelect='none';setDragging(true);
  };
@@ -56,7 +61,8 @@ export function OrderGridResizeHandle({axis,label,size,min,max,step,largeStep,on
   onKeyDown={event=>{
    if(event.key!==decrease&&event.key!==increase&&(!row||!['Home','End'].includes(event.key)))return;
    event.preventDefault();event.stopPropagation();if(drag.current)return;
-   const next=event.key==='Home'?min:event.key==='End'?max:clamp(size+(event.key===increase?1:-1)*(event.shiftKey?largeStep:step));
-   if(next!==size)onCommit(next);
+   const initial=currentSize();
+   const next=event.key==='Home'?min:event.key==='End'?max:clamp(initial+(event.key===increase?1:-1)*(event.shiftKey?largeStep:step));
+   if(next!==initial)onCommit(next);
   }}><span aria-hidden="true"/></div>;
 }

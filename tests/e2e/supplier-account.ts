@@ -13,6 +13,8 @@ export async function createBrowserSupplier(){
   return {id,username,password,async cleanup(){const cleanupDb=new Database(config.databaseUrl);try{await cleanupDb.transaction(async c=>{
    await c.query('DELETE FROM sessions WHERE user_id=$1',[id]);
    await c.query('DELETE FROM audit_logs WHERE actor_id=$1 AND order_id IS NULL',[id]);
+   await c.query('DELETE FROM shipment_workbench_drafts WHERE user_id=$1',[id]);
+   await c.query('DELETE FROM shipment_batches WHERE actor_id=$1 AND NOT EXISTS (SELECT 1 FROM shipments WHERE batch_id=shipment_batches.id)',[id]);
    await c.query('DELETE FROM app_users WHERE id=$1 AND username=$2',[id,username]);
   });}finally{await cleanupDb.close();}}};
  }finally{await db.close();}

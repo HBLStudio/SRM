@@ -1,10 +1,12 @@
 import {useMemo,useRef,useState,type FormEvent} from 'react';
-import {CheckCircle} from '@phosphor-icons/react';
+import {CircleCheck as CheckCircle} from 'lucide-react';
 import {api,ApiError,isQtyPositive,isValidDate,qty,today,type OpenOrderOption} from './api';
 import {useResource,Modal,Feedback,Loading,ErrorBox,Empty} from './common';
+import {BusinessImage} from './OrderImagePreview';
 import {DateField} from './components/DateField';
 import {useAuth} from './App';
 import Decimal from 'decimal.js';
+import {needsNextShipment,nextShipmentDateError} from '../shared/contracts';
 
 type OpenOrdersResponse={supplierId:string;supplierName:string;orders:OpenOrderOption[]};
 
@@ -27,6 +29,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
  const [totalSilverWeight,setTotalSilverWeight]=useState('');
  const [stoneWeight,setStoneWeight]=useState('');
  const [shippedOn,setShippedOn]=useState(today());
+ const [nextDate,setNextDate]=useState('');
  const [note,setNote]=useState('');
  const [step,setStep]=useState<'edit'|'confirm'>('edit');
  const [busy,setBusy]=useState(false);
@@ -38,12 +41,14 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
 
  const matchingOrders=useMemo(()=>orders.filter(o=>o.number===selectedNumber),[orders,selectedNumber]);
  const selectedOrder=useMemo(()=>matchingOrders.find(o=>o.id===selectedOrderId)??null,[matchingOrders,selectedOrderId]);
+ const partial=needsNextShipment(quantity,selectedOrder?.remainingQuantity);
  const search=orderSearch.trim().toLowerCase();
  const matchedOrders=useMemo(()=>orders.filter(order=>!search||order.number.toLowerCase().includes(search)||(order.sku??'').toLowerCase().includes(search)||order.supplierName.toLowerCase().includes(search)),[orders,search]);
  const matchingNumbers=useMemo(()=>new Set(matchedOrders.map(order=>order.number)),[matchedOrders]);
  const skuOptions=search&&!selectedNumber.toLowerCase().includes(search)?matchingOrders.filter(order=>order.id===selectedOrderId||(order.sku??'').toLowerCase().includes(search)):matchingOrders;
 
  function handleOrderNumberChange(nextNumber:string){
+  setNextDate('');
   setSelectedNumber(nextNumber);
   setError('');
   const list=orders.filter(o=>o.number===nextNumber);
@@ -64,7 +69,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
   if(!/^(0|[1-9]\d{0,11})(\.\d{1,4})?$/.test(quantity)||!isQtyPositive(quantity)){
    return invalid('quantity','请填写大于零的本单出货数量，最多四位小数');
   }
-  if(Number(quantity)>Number(selectedOrder.remainingQuantity)){
+  if(new Decimal(quantity).gt(selectedOrder.remainingQuantity)){
    return invalid('quantity',`本单出货数量超过当前剩余可发数量（${qty(selectedOrder.remainingQuantity)} ${selectedOrder.unit}）`);
   }
   for(const [label,val] of [['单个银重',singleSilverWeight],['总银重',totalSilverWeight],['石头重量',stoneWeight]]){
@@ -74,17 +79,19 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
   }
   if(!isValidDate(shippedOn)){setError('请按 YYYY-MM-DD 填写有效的实际发货日期');return;}
   if(shippedOn>today()){setError('实际发货日期不能晚于今天');return;}
+  const dateError=partial?nextShipmentDateError(shippedOn,nextDate.trim()):'';
+  if(dateError)return invalid('nextShipmentDate',dateError);
   setStep('confirm');
  }
 
  async function confirmSubmit(){
   if(!selectedOrder||submitting.current)return;
   const storageKey=`shipment-pending:${user.id}:${selectedOrder.id}`;
-  const body={quantity,shippedOn,note,singleSilverWeight:singleSilverWeight.trim(),totalSilverWeight:totalSilverWeight.trim(),stoneWeight:stoneWeight.trim()};
+  const body={quantity,shippedOn,nextShipmentDate:partial?nextDate.trim():undefined,note,singleSilverWeight:singleSilverWeight.trim(),totalSilverWeight:totalSilverWeight.trim(),stoneWeight:stoneWeight.trim()};
   try{
    const saved=JSON.parse(sessionStorage.getItem(storageKey)??'null');
    if(saved?.key&&saved.key!==requestKeyRef.current){
-    setError('这个订单有尚未核实的发货，请到订单详情继续核实原批次。');return;
+    setError('这个订单有尚未核实的发货，请先在发货工作台完成上次提交核实。');return;
    }
    sessionStorage.setItem(storageKey,JSON.stringify({key:requestKeyRef.current,body}));
   }catch{}
@@ -135,14 +142,14 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
      </label>
      <label>
       <span>SKU（按采购单号级联） <span className="required-mark">*</span></span>
-      <select aria-label="选择SKU" value={selectedOrderId} onChange={e=>{setSelectedOrderId(e.target.value);setError('');}} disabled={!selectedNumber} required>
+      <select aria-label="选择SKU" value={selectedOrderId} onChange={e=>{setSelectedOrderId(e.target.value);setNextDate('');setError('');}} disabled={!selectedNumber} required>
        <option value="">{selectedNumber?'请选择 SKU':'请先选择采购单号'}</option>
        {skuOptions.map(o=><option key={o.id} value={o.id}>{o.sku||'未填写SKU'} · {o.supplierName}（剩余 {qty(o.remainingQuantity)} {o.unit}）</option>)}
       </select>
      </label>
     </div>
     {selectedOrder&&<div className="cascade-order-preview">
-     {selectedOrder.productImageUrl&&<img src={selectedOrder.productImageUrl} alt={`${selectedOrder.sku}产品图片`} className="cascade-thumb"/>}
+     {selectedOrder.productImageUrl&&<BusinessImage src={selectedOrder.productImageUrl} alt={`${selectedOrder.sku}产品图片`} className="cascade-thumb"/>}
      <div className="cascade-meta">
       <div><span>采购数量</span><strong>{qty(selectedOrder.effectiveQuantity)} {selectedOrder.unit}</strong></div>
       <div><span>已出货</span><strong>{qty(selectedOrder.shippedQuantity)} {selectedOrder.unit}</strong></div>
@@ -152,9 +159,14 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
     <div className="form-grid-2">
      <label>
       <span>本单出货数量 <span className="required-mark">*</span></span>
-      <input name="quantity" value={quantity} onChange={e=>setQuantity(e.target.value)} inputMode="decimal" placeholder="请输入本单出货数量" required/>
+      <input name="quantity" value={quantity} onChange={event=>{
+       const value=event.target.value;
+       if(isQtyPositive(value)&&!needsNextShipment(value,selectedOrder?.remainingQuantity))setNextDate('');
+       setQuantity(value);
+      }} inputMode="decimal" placeholder="请输入本单出货数量" required/>
      </label>
      <DateField label="实际发货日期" value={shippedOn} onChange={setShippedOn} max={today()} required/>
+     {partial&&<DateField label="预计下次发货日期" name="nextShipmentDate" value={nextDate} onChange={setNextDate} required/>}
      <label>
       <span>单个银重</span>
       <input value={singleSilverWeight} onChange={e=>setSingleSilverWeight(e.target.value)} inputMode="decimal" placeholder="请输入单个银重"/>
@@ -187,6 +199,7 @@ export function ShipmentCreateModal({onClose,onCreated}:{onClose:()=>void;onCrea
      {selectedOrder&&<div><dt>本单确认后预计剩余</dt><dd>{qty(new Decimal(selectedOrder.remainingQuantity).minus(quantity).toString())} {selectedOrder.unit}</dd></div>}
      <div><dt>单个银重 / 总银重 / 石头重量</dt><dd>{singleSilverWeight||'—'} / {totalSilverWeight||'—'} / {stoneWeight||'—'}</dd></div>
      <div><dt>实际发货日期</dt><dd>{shippedOn}</dd></div>
+     {partial&&<div><dt>预计下次发货日期</dt><dd>{nextDate}</dd></div>}
      <div><dt>补充说明</dt><dd>{note||'无'}</dd></div>
     </dl>
     <Feedback error={error} requestId={reqId}/>

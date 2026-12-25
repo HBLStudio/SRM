@@ -82,7 +82,18 @@ export function verifyRelease(ref) {
   if (JSON.stringify(schemas) !== JSON.stringify(manifest.schemas)) throw new Error('发布包迁移清单与代码不一致');
   return {directory, manifest};
 }
-export function packageRelease() {
+const loginFiles = ['server/auth.ts', 'server/config.ts', 'server/feishu.ts'];
+export function checkLoginRelease(files, baseline, sources) {
+  const expected = {...baseline};
+  for (const name of loginFiles) {
+    if (!baseline[name] || !sources[name]) throw new Error(`缺少登录文件：${name}`);
+    expected[name] = sources[name];
+  }
+  for (const name of new Set([...Object.keys(expected), ...Object.keys(files)])) {
+    if (name !== 'build-meta.json' && files[name] !== expected[name]) throw new Error(`登录专项发布范围不符：${name}`);
+  }
+}
+export function packageRelease(loginBase) {
   const gate = readJson(path.join(root, '.local', 'check-manifest.json'));
   const before = sourceHashes();
   if (JSON.stringify(before) !== JSON.stringify(gate.sources) || JSON.stringify(fileHashes(path.join(root, 'dist'))) !== JSON.stringify(gate.dist)) {
@@ -90,6 +101,7 @@ export function packageRelease() {
   }
   const filesBeforeDependencies = fileHashes(path.join(root, 'node_modules'));
   if (gate.nodeVersion !== process.version || JSON.stringify(filesBeforeDependencies) !== JSON.stringify(gate.dependencies)) throw new Error('运行时或依赖与门禁记录不同，请重新执行完整门禁');
+  const baseline = loginBase ? verifyRelease(loginBase) : null;
   const id = `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${randomUUID()}`;
   mkdirSync(releaseBase, {recursive: true});
   const staging = path.join(releaseBase, `${id}.staging`);
@@ -97,17 +109,19 @@ export function packageRelease() {
   mkdirSync(staging);
   try {
     for (const name of ['dist', 'server', 'shared', 'scripts', 'node_modules', 'package.json', 'package-lock.json', 'tsconfig.json']) {
-      cpSync(path.join(root, name), path.join(staging, name), {recursive: true, dereference: false, errorOnExist: true, force: false});
+      cpSync(path.join(baseline?.directory ?? root, name), path.join(staging, name), {recursive: true, dereference: false, errorOnExist: true, force: false});
     }
+    if (baseline) for (const name of loginFiles) cpSync(path.join(root, name), path.join(staging, name));
     const pkg = readJson(path.join(staging, 'package.json'));
     atomicJson(path.join(staging, 'build-meta.json'), {version: pkg.version, buildHash: id, releasedAt: new Date().toISOString()});
     const schemas = ['001_baseline', ...readdirSync(path.join(staging, 'server', 'migrations')).filter(n => /^\d+_.+\.sql$/.test(n)).map(n => n.replace(/\.sql$/, ''))].sort();
     const files = fileHashes(staging);
     if (JSON.stringify(before) !== JSON.stringify(sourceHashes())) throw new Error('封存时源文件发生变化，已中止');
-    const copied = Object.fromEntries(Object.entries(before).filter(([name]) => ['server/', 'shared/', 'scripts/'].some(prefix => name.startsWith(prefix)) || ['package.json', 'package-lock.json', 'tsconfig.json'].includes(name)));
+    if (baseline) checkLoginRelease(files, baseline.manifest.files, before);
+    const copied = Object.fromEntries(Object.entries(before).filter(([name]) => baseline ? loginFiles.includes(name) : ['server/', 'shared/', 'scripts/'].some(prefix => name.startsWith(prefix)) || ['package.json', 'package-lock.json', 'tsconfig.json'].includes(name)));
     if (Object.entries(copied).some(([name, hash]) => files[name] !== hash)) throw new Error('封存源码与门禁记录不一致');
     const sealedDist = Object.fromEntries(Object.entries(files).filter(([name]) => name.startsWith('dist/')).map(([name, hash]) => [name.slice('dist/'.length), hash]));
-    if (JSON.stringify(sealedDist) !== JSON.stringify(gate.dist)) throw new Error('封存构建与门禁记录不一致');
+    if (!baseline && JSON.stringify(sealedDist) !== JSON.stringify(gate.dist)) throw new Error('封存构建与门禁记录不一致');
     const sealedDependencies = Object.fromEntries(Object.entries(files).filter(([name]) => name.startsWith('node_modules/')).map(([name, hash]) => [name.slice('node_modules/'.length), hash]));
     if (JSON.stringify(sealedDependencies) !== JSON.stringify(gate.dependencies)) throw new Error('封存依赖与门禁记录不一致');
     atomicJson(path.join(staging, 'release-manifest.json'), {id, nodeVersion: process.version, schemas, files});

@@ -5,6 +5,7 @@ export type Config = {
   pushSecret: string; pushKeyId: string; sourceEnv: string; dataScope: string;
   aibjBaseUrl: string; attachmentDir: string;
   sessionHours: number; feishuAppId: string; feishuAppSecret: string; feishuRedirect: string;
+  feishuNotifyEnabled: boolean; feishuLocalPreview?: boolean;
 };
 export function loadConfig(): Config {
   const env = process.env.APP_ENV ?? 'development';
@@ -20,7 +21,9 @@ export function loadConfig(): Config {
     aibjBaseUrl: (process.env.AIBJ_API_BASE_URL ?? '').trim().replace(/\/+$/, ''),
     attachmentDir,
     sessionHours: Number(process.env.SESSION_HOURS ?? 12), feishuAppId: process.env.FEISHU_APP_ID ?? '',
-    feishuAppSecret: process.env.FEISHU_APP_SECRET ?? '', feishuRedirect: process.env.FEISHU_REDIRECT_URI ?? ''
+    feishuAppSecret: process.env.FEISHU_APP_SECRET ?? '', feishuRedirect: process.env.FEISHU_REDIRECT_URI ?? '',
+    feishuNotifyEnabled: (process.env.FEISHU_NOTIFY_ENABLED ?? '').trim().toLowerCase() === 'true',
+    feishuLocalPreview: process.env.FEISHU_LOCAL_PREVIEW_ENABLED === 'true'
   };
   if (!config.databaseUrl) throw new Error('请配置独立业务数据库');
   if (config.pushSecret.length < 32 || !config.pushKeyId) throw new Error('请配置至少32位的独立推送密钥和密钥编号');

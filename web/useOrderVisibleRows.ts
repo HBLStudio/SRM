@@ -2,6 +2,7 @@ import {useLayoutEffect,useMemo,useRef,useState,type RefObject} from 'react';
 
 export function useOrderVisibleRows(heights:readonly number[],enabled:boolean,scrollMode:'page'|'list',scrollRef:RefObject<HTMLDivElement|null>){
  const bodyRef=useRef<HTMLTableSectionElement>(null);
+ const syncViewport=useRef<(()=>void)|null>(null);
  const [range,setRange]=useState({start:0,end:0});
  const offsets=useMemo(()=>{
   const positions=[0];
@@ -27,6 +28,7 @@ export function useOrderVisibleRows(heights:readonly number[],enabled:boolean,sc
    setRange(current=>current.start===start&&current.end===end?current:{start,end});
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
+  syncViewport.current=()=>{cancelAnimationFrame(frame);update();};
   const viewport=scrollMode==='page'?window:scroller;
   const observer=new ResizeObserver(schedule);
   observer.observe(scroller);
@@ -35,6 +37,7 @@ export function useOrderVisibleRows(heights:readonly number[],enabled:boolean,sc
   window.addEventListener('resize',schedule);
   update();
   return()=>{
+   syncViewport.current=null;
    cancelAnimationFrame(frame);
    observer.disconnect();
    viewport.removeEventListener('scroll',schedule);
@@ -42,5 +45,5 @@ export function useOrderVisibleRows(heights:readonly number[],enabled:boolean,sc
   };
  },[enabled,heights.length,offsets,scrollMode,scrollRef]);
 
- return {bodyRef,offsets,start:enabled?range.start:0,end:enabled?(range.end||Math.min(32,heights.length)):heights.length};
+ return {bodyRef,offsets,syncViewport,start:enabled?range.start:0,end:enabled?(range.end||Math.min(32,heights.length)):heights.length};
 }

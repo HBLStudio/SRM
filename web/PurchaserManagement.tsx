@@ -1,10 +1,11 @@
-import {useState} from 'react';
-import {ArrowClockwise} from '@phosphor-icons/react';
+import {useState,type ReactNode} from 'react';
+import {RotateCw as ArrowClockwise} from 'lucide-react';
 import {api} from './api';
 import {useResource,Loading,ErrorBox,Empty,Modal,Feedback,Badge} from './common';
 import {Avatar} from './Avatar';
 import {WorkbenchSearch} from './ListWorkbench';
 import {RecordWorkbench} from './RecordWorkbench';
+import type {WorkbenchMenuItem} from './WorkbenchMenu';
 import {usePeopleWorkbench} from './RecordWorkbenchConditions';
 
 type Employee={unionId:string;name:string;active:boolean|null;avatarUrl:string|null;role:string|null};
@@ -50,20 +51,31 @@ function DirectoryPicker({done,onBusyChange}:{done:()=>void;onBusyChange:(busy:b
  </div>;
 }
 
-export function PurchaserManagement({users,suppliers,suppliersUnavailable,follower=false}:{users:Account[];suppliers?:SupplierOwner[]|null;suppliersUnavailable?:boolean;follower?:boolean}){
+export function PurchaserManagement({users,suppliers,suppliersLoading,retrySuppliers,follower=false,navigation,menuItems}:{
+ users:Account[];suppliers?:SupplierOwner[]|null;suppliersLoading?:boolean;retrySuppliers?:()=>void;follower?:boolean;navigation?:ReactNode;menuItems:WorkbenchMenuItem[];
+}){
  const title=follower?'跟单员':'采购员';
  const people=users.filter(person=>follower?person.role==='follower'||person.is_follower:person.role==='buyer'||person.is_buyer);
  const list=usePeopleWorkbench(people);
- const count=(id:string)=>(suppliers??[]).filter(supplier=>supplier.buyer_id===id).length;
+ const counts=new Map<string,number>();
+ for(const supplier of suppliers??[]){
+  if(supplier.buyer_id)counts.set(supplier.buyer_id,(counts.get(supplier.buyer_id)??0)+1);
+ }
+ const unavailable=!suppliers||suppliersLoading||!!retrySuppliers;
  return <RecordWorkbench name={follower?'followers':'purchasers'} label={`${title}名单`} caption={`${title}名单`} rows={list.rows} rowKey={person=>person.id} rowLabel={person=>person.display_name} queryKey={list.queryKey}
    fixed={{id:'person',label:'姓名',type:'person',width:164,render:person=><div className="buyer-chip"><Avatar name={person.display_name} url={person.avatar_url}/><h3>{person.display_name}</h3></div>}}
    fields={[
-    ...(!follower?[{id:'suppliers',label:'负责供应商',type:'number' as const,width:184,render:(person:Account)=>suppliers&&!suppliersUnavailable?`负责 ${count(person.id)} 家供应商`:'负责供应商数量暂未取得'}]:[]),
+    ...(!follower?[{id:'suppliers',label:'负责供应商',type:'number' as const,width:136,render:(person:Account)=>unavailable?'—':`${counts.get(person.id)??0} 家`}]:[]),
     {id:'status',label:'账号状态',type:'select',render:person=><Badge tone={person.active?'green':'amber'}>{person.active?'已启用':'已停用'}</Badge>},
     {id:'login',label:'登录方式',type:'text',render:()=> '飞书登录'},
    ]}
-   overview={<><h2>{title}名单</h2><span className="filter-hint">在尚达 PCM 维护，自动同步至 SRM</span></>}
+   overview={<>{navigation}<h2>{title}名单</h2>
+    {!follower&&unavailable?<span className="workbench-scope-status" role="status">
+     {suppliersLoading?'正在读取负责供应商数量…':<>负责供应商数量暂未取得 {retrySuppliers&&<button type="button" className="text-button" onClick={retrySuppliers}>重试</button>}</>}
+    </span>:<span className="filter-hint">在尚达 PCM 维护，自动同步至 SRM</span>}
+   </>}
+   menuItems={menuItems}
    filters={list.conditions}
-   search={<WorkbenchSearch input={{'aria-label':`查找${title}`,value:list.search,onChange:event=>list.setSearch(event.target.value),placeholder:'输入姓名'}} clear={list.search?()=>list.setSearch(''):undefined}/>}
+   search={<WorkbenchSearch matchFields={['person']} input={{'aria-label':`查找${title}`,value:list.search,onChange:event=>list.setSearch(event.target.value),placeholder:'输入姓名'}} clear={list.search?()=>list.setSearch(''):undefined}/>}
    empty={<Empty>{list.hasFilter?`没有符合条件的${title}。`:`暂无${title}。`}</Empty>}/>;
 }

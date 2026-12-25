@@ -11,8 +11,11 @@ import {
 } from '../shared/purchase-no-backfill.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 import {fail,type User} from './auth.js';
-import {requestContext} from './context.js';
+import {beijingDate,requestContext} from './context.js';
+import type {Config} from './config.js';
 import type {Queryable} from './db.js';
+import {createSupplierDispatchBatches,type CreatedDispatchBatch} from './dispatch-batches.js';
+import {loadVerifiedAttachmentKeys,sourceWarnings,type Snapshot} from './integration.js';
 
 const MAX_WORKBOOK_CONTENT=60*1024*1024;
 const MAX_ZIP_FILES=1000;
@@ -197,12 +200,37 @@ type OrderRowForBackfill={
  status:string;
  supplier_id:string|null;
  supplier_name:string|null;
+ supplier_active?:boolean|null;
+ supplier_lead_days?:number|null;
  buyer_id:string|null;
+ buyer_active?:boolean|null;
+ buyer_union_id?:string|null;
+ source_buyer_union_id?:string|null;
+ source_conflict?:boolean;
+ source_seq?:string|number;
+ source_details_accepted_seq?:string|number;
+ source_snapshot?:Snapshot;
+ execution?:Record<string,any>;
+ warnings?:string[];
  purchase_no:string|null;
  source_batch_no:string|null;
  purchase_no_fill_group_id:string|null;
  sku:string|null;
 };
+
+function backfillPublishBlockers(order:OrderRowForBackfill,verifiedKeys?:ReadonlySet<string>):string[]{
+ if(!order.supplier_active)return ['供应商档案不可用，请核对档案关联'];
+ const snapshot=order.source_snapshot;
+ if(!snapshot||typeof snapshot.SKU!=='string'||!Array.isArray(snapshot.来源核对警告)){
+  return ['来源资料不完整，请向尚达 PCM 补查来源'];
+ }
+ const warnings=sourceWarnings(snapshot,verifiedKeys);
+ if(order.source_conflict)warnings.push('来源与当前协作资料有差异，请核对来源');
+ if(Number(order.source_details_accepted_seq??0)<Number(order.source_seq??0))warnings.push('来源版本待采用，请先确认本版订单信息');
+ if(Array.isArray(order.warnings)&&order.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口，请向尚达 PCM 补查来源');
+ if(!order.buyer_active||order.buyer_union_id!==order.source_buyer_union_id)warnings.push('采购负责人身份待核对');
+ return [...new Set(warnings)];
+}
 
 const normCode=(code:string)=>code.trim().toUpperCase();
 const samePurchaseNo=(left:string|null,right:string|null)=>(left??'').trim().toLowerCase()===(right??'').trim().toLowerCase();
@@ -219,10 +247,15 @@ export async function reviewPurchaseNoBackfill(
   ?(await c.query<OrderRowForBackfill>(
    `SELECT o.id,o.source_id,COALESCE(btrim(o.source_snapshot->>'合同显示编号'),'') AS source_display_no,
      o.order_source,o.status,o.supplier_id,COALESCE(s.name,o.source_snapshot->>'供应商名称','') AS supplier_name,
-     s.buyer_id,o.purchase_no,NULLIF(btrim(COALESCE(o.source_batch_no,'')),'') AS source_batch_no,
+     s.active AS supplier_active,s.lead_days AS supplier_lead_days,
+     s.buyer_id,bu.active AS buyer_active,bu.union_id AS buyer_union_id,
+     o.source_buyer_union_id,o.source_conflict,o.source_seq,o.source_details_accepted_seq,
+     o.source_snapshot,o.execution,o.warnings,
+     o.purchase_no,NULLIF(btrim(COALESCE(o.source_batch_no,'')),'') AS source_batch_no,
      o.purchase_no_fill_group_id,COALESCE(o.execution->>'sku',o.source_snapshot->>'SKU','') AS sku
     FROM orders o
     LEFT JOIN suppliers s ON s.id=o.supplier_id
+    LEFT JOIN app_users bu ON bu.id=s.buyer_id
     WHERE o.order_source='aibj'
       AND (upper(btrim(COALESCE(o.source_snapshot->>'合同显示编号','')))=ANY($1::text[])
         OR o.source_id=ANY($2::text[]))`,
@@ -315,24 +348,50 @@ export async function reviewPurchaseNoBackfill(
   return {parsed,order,status:'update',reason:'待回填',errors:[]};
  });
 
- const rows:PurchaseNoBackfillPreviewRow[]=entries.map(entry=>({
-  sheetName:entry.parsed.sheetName,
-  row:entry.parsed.row,
-  matchCode:entry.parsed.matchCode,
-  purchaseNo:entry.parsed.purchaseNo.trim(),
-  sku:entry.order?.sku||entry.parsed.sku||'',
-  supplierName:entry.order?.supplier_name||'',
-  batchNo:entry.order?.source_batch_no||'',
-  orderId:entry.order?.id??null,
-  previousNumber:entry.order?.purchase_no??null,
-  status:entry.status,
-  reason:entry.reason,
-  errors:entry.errors,
- }));
+ const updateOrderIds=[...new Set(entries.filter(e=>e.status==='update'&&e.order).map(e=>e.order!.id))];
+ const verifiedByOrder=new Map<string,Set<string>>();
+ if(updateOrderIds.length){
+  const attRows=(await c.query<{order_id:string;attachment_id:string;version:string;category:string;actual_digest:string}>(
+   `SELECT order_id,attachment_id,version,category,actual_digest FROM order_attachments
+    WHERE order_id=ANY($1::text[]) AND status='verified' AND actual_digest IS NOT NULL AND storage_path IS NOT NULL`,
+   [updateOrderIds]
+  )).rows;
+  for(const a of attRows){
+   let set=verifiedByOrder.get(a.order_id);
+   if(!set){set=new Set();verifiedByOrder.set(a.order_id,set);}
+   set.add(JSON.stringify([a.attachment_id,a.version,a.category,a.actual_digest]));
+  }
+ }
+
+ const rows:PurchaseNoBackfillPreviewRow[]=entries.map(entry=>{
+  let publishEligible=false;
+  let publishBlockers:string[]=[];
+  if(entry.status==='update'&&entry.order){
+   publishBlockers=backfillPublishBlockers(entry.order,verifiedByOrder.get(entry.order.id)??new Set());
+   publishEligible=publishBlockers.length===0;
+  }
+  return {
+   sheetName:entry.parsed.sheetName,
+   row:entry.parsed.row,
+   matchCode:entry.parsed.matchCode,
+   purchaseNo:entry.parsed.purchaseNo.trim(),
+   sku:entry.order?.sku||entry.parsed.sku||'',
+   supplierName:entry.order?.supplier_name||'',
+   batchNo:entry.order?.source_batch_no||'',
+   orderId:entry.order?.id??null,
+   previousNumber:entry.order?.purchase_no??null,
+   status:entry.status,
+   reason:entry.reason,
+   errors:entry.errors,
+   publishEligible,
+   publishBlockers,
+  };
+ });
 
  const updateCount=rows.filter(r=>r.status==='update').length;
  const skipCount=rows.filter(r=>r.status==='skip').length;
  const errorCount=rows.filter(r=>r.status==='error').length;
+ const publishEligibleCount=rows.filter(r=>r.status==='update'&&r.publishEligible).length;
 
  const commitItems:PurchaseNoBackfillCommitItem[]=errorCount===0
   ?rows.filter(r=>r.status==='update'&&r.orderId).map(r=>({
@@ -349,6 +408,7 @@ export async function reviewPurchaseNoBackfill(
    updateCount,
    skipCount,
    errorCount,
+   publishEligibleCount,
    sheetNames,
    rows,
   },
@@ -360,7 +420,15 @@ export async function commitPurchaseNoBackfill(
  c:Queryable,
  user:User,
  items:PurchaseNoBackfillCommitItem[],
-):Promise<{ok:true;updatedCount:number}>{
+ options?:{publishAfterSave?:boolean;config?:Config}
+):Promise<{
+ ok:true;
+ updatedCount:number;
+ publishedCount?:number;
+ publishedOrderIds?:string[];
+ skippedPublish?:Array<{orderId:string;purchaseNo:string;sku:string;blockers:string[]}>;
+ dispatchBatches?:CreatedDispatchBatch[];
+}>{
  if(!items.length)fail(400,'没有需要回填的采购单号');
  const uniqueOrderIds=new Set(items.map(item=>item.orderId));
  if(uniqueOrderIds.size!==items.length)fail(400,'回填明细包含重复订单');
@@ -374,10 +442,15 @@ export async function commitPurchaseNoBackfill(
  const lockedRows=(await c.query<OrderRowForBackfill>(
   `SELECT o.id,o.source_id,COALESCE(btrim(o.source_snapshot->>'合同显示编号'),'') AS source_display_no,
     o.order_source,o.status,o.supplier_id,COALESCE(s.name,o.source_snapshot->>'供应商名称','') AS supplier_name,
-    s.buyer_id,o.purchase_no,NULLIF(btrim(COALESCE(o.source_batch_no,'')),'') AS source_batch_no,
+    s.active AS supplier_active,s.lead_days AS supplier_lead_days,
+    s.buyer_id,bu.active AS buyer_active,bu.union_id AS buyer_union_id,
+    o.source_buyer_union_id,o.source_conflict,o.source_seq,o.source_details_accepted_seq,
+    o.source_snapshot,o.execution,o.warnings,
+    o.purchase_no,NULLIF(btrim(COALESCE(o.source_batch_no,'')),'') AS source_batch_no,
     o.purchase_no_fill_group_id,COALESCE(o.execution->>'sku',o.source_snapshot->>'SKU','') AS sku
    FROM orders o
    LEFT JOIN suppliers s ON s.id=o.supplier_id
+   LEFT JOIN app_users bu ON bu.id=s.buyer_id
    WHERE o.id=ANY($1::text[])
    ORDER BY o.id
    FOR UPDATE OF o`,
@@ -437,5 +510,64 @@ export async function commitPurchaseNoBackfill(
   [JSON.stringify(auditRows)],
  );
 
- return {ok:true,updatedCount:items.length};
+ const publishedOrderIds:string[]=[];
+ const skippedPublish:Array<{orderId:string;purchaseNo:string;sku:string;blockers:string[]}>=[];
+
+ const dispatchedAt=new Date();
+ if(options?.publishAfterSave){
+  const purchaseDate=beijingDate();
+  for(const item of items){
+   const order=lockedMap.get(item.orderId)!;
+   const nextNo=item.purchaseNo.trim();
+   const verifiedKeys=await loadVerifiedAttachmentKeys(c,order.id);
+   const blockers=backfillPublishBlockers(order,verifiedKeys);
+   if(blockers.length){
+    skippedPublish.push({orderId:order.id,purchaseNo:nextNo,sku:order.sku??'',blockers});
+    continue;
+   }
+   const exec={...(order.execution??{}),dueDate:''};
+   await c.query(
+    `UPDATE orders
+     SET status='published',purchase_date=$2,published_at=$4,execution=$3,warnings='[]',updated_at=now()
+     WHERE id=$1`,
+    [order.id,purchaseDate,JSON.stringify(exec),dispatchedAt.toISOString()]
+   );
+   await c.query(
+    `INSERT INTO audit_logs(actor_id,action,order_id,supplier_id,detail,request_id)
+     VALUES($1,$2,$3,$4,$5,$6)`,
+    [
+     user.id,
+     AUDIT_ACTIONS.PUBLISH_ORDER,
+     order.id,
+     order.supplier_id,
+     JSON.stringify({
+      name:nextNo,
+      purchaseDate,
+      previousDueDate:order.execution?.dueDate??null,
+      dueDate:exec.dueDate??null,
+      source:'excel_backfill_publish'
+     }),
+     requestId
+    ]
+   );
+   publishedOrderIds.push(order.id);
+  }
+ }
+
+ if(!options?.publishAfterSave){
+  return {ok:true,updatedCount:items.length};
+ }
+
+ const dispatchBatches=publishedOrderIds.length&&options?.config
+  ?await createSupplierDispatchBatches(c,options.config,user.id,publishedOrderIds,dispatchedAt)
+  :[];
+
+ return {
+  ok:true,
+  updatedCount:items.length,
+  publishedCount:publishedOrderIds.length,
+  publishedOrderIds,
+  skippedPublish,
+  dispatchBatches
+ };
 }

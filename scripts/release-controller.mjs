@@ -80,8 +80,10 @@ async function main() {
       const {manifest} = verifyRelease(target);
       await databasePreflight(env, manifest.schemas);
     } else {
+      const loginBase = process.env.SRM_LOGIN_RELEASE_BASE;
+      if (loginBase && (oldState?.current?.id !== loginBase || process.argv.includes('--skip-check'))) throw new Error('登录专项发布须匹配当前正式版本并执行完整检查');
       if (!process.argv.includes('--skip-check')) run(process.execPath, ['scripts/check-all.mjs']);
-      target = packageRelease();
+      target = packageRelease(loginBase ? oldState.current : undefined);
     }
     if (action === 'prepare') { console.log(`发布包已封存并校验：${target.id}`); return; }
     // Every local/package/permission/database check precedes backup, migration and stop.

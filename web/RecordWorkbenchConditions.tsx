@@ -18,7 +18,7 @@ export function RecordWorkbenchConditions({search,onSearch,filter,sort}:{
  sort:Omit<Conditions['sort'],'keys'|'onChange'>&{value:string;onChange:(value:string)=>void};
 }){
  const sortActive=sort.fields.some(field=>field.ascending===sort.value||field.descending===sort.value);
- return <WorkbenchConditions filter={{...filter,uniqueFields:true,rows:filter.rows.filter(row=>row!==null),scopeCount:Number(Boolean(search)),scope:search&&<WorkbenchSearchCondition search={search} onChange={onSearch}/>}}
+ return <WorkbenchConditions filter={{...filter,uniqueFields:true,rows:filter.rows.filter(row=>row!==null),includesSearch:Boolean(search),scope:search&&<WorkbenchSearchCondition search={search} onChange={onSearch}/>}}
   sort={{...sort,keys:sortActive?[sort.value]:[],maxRules:1,onChange:keys=>sort.onChange(keys[0]??'')}}/>;
 }
 

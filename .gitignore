@@ -7,3 +7,7 @@ dist/
 playwright-report/
 test-results/
 .superpowers/
+.learnings/
+dev-*.log
+/data/attachments/
+/data/formal-test-pack-*/

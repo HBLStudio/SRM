@@ -12,10 +12,16 @@ import {registerFeishu} from './feishu.js';
 import {registerAdmin} from './admin.js';
 import {registerIntegration} from './integration.js';
 import {registerOrders} from './orders.js';
+import {registerDispatchBatches} from './dispatch-batches.js';
 import {registerShipments} from './shipments.js';
+import {registerShipmentExceptions} from './shipment-exceptions.js';
 import {registerExport} from './export.js';
 import {registerChanges} from './changes.js';
+import {registerContractNotices} from './contract-notices.js';
+import {registerGoods} from './goods.js';
 import {registerOutbox} from './outbox.js';
+import {registerDeliveryProgress} from './delivery-progress.js';
+import {registerBehaviorAssessment} from './behavior-assessment.js';
 import {beijingDate,requestContext} from './context.js';
 import type {SqlTraceEvent} from './sql-trace.js';
 
@@ -105,10 +111,16 @@ export async function buildApp(config:Config,db:Database,logStream?:NodeJS.Writa
  await registerAdmin(app,db,config);
  await registerIntegration(app,db,config);
  await registerOrders(app,db,config);
- await registerShipments(app,db);
+ await registerDispatchBatches(app,db,config);
+ await registerShipments(app,db,config);
+ await registerShipmentExceptions(app,db);
  await registerExport(app,db);
  await registerChanges(app,db);
+ await registerContractNotices(app,db,config);
+ await registerGoods(app,db);
  await registerOutbox(app,db);
+ await registerDeliveryProgress(app,db,config);
+ await registerBehaviorAssessment(app,db);
  app.get('/api/health',async()=>{await db.query('SELECT 1');return {ok:true};});
  const readyz=async(req:{log:{warn:(obj:object,msg:string)=>void}},reply:{code:(statusCode:number)=>any})=>{
   if(lifecycle?.isDraining?.())return reply.code(503).send({ok:false,reason:'server_draining'});

@@ -48,6 +48,18 @@ export function isQtyPositive(value:string|null|undefined):boolean{
  return n!==null&&n>0n;
 }
 
+export function needsNextShipment(quantity:string,remaining:string|null|undefined):boolean{
+ if(!validQuantityString(quantity))return false;
+ const amount=parseScaled4(quantity),available=parseScaled4(remaining);
+ return amount!==null&&amount>0n&&available!==null&&amount<available;
+}
+
+export function nextShipmentDateError(shippedOn:string,nextShipmentDate?:string):string{
+ if(!nextShipmentDate)return '本次未发齐，请填写预计下次发货日期';
+ if(!isValidDateString(nextShipmentDate)||nextShipmentDate.startsWith('0000-'))return '请填写有效的预计下次发货日期';
+ return nextShipmentDate<shippedOn?'预计下次发货日期不能早于本次发货日期':'';
+}
+
 export const positiveQuantitySchema=z.string().refine(v=>{
  if(!validQuantityString(v))return false;
  return isQtyPositive(v);
@@ -119,6 +131,7 @@ export const createOrderPayloadSchema=z.object({
  singleSilverWeight:optionalNumericText.default(''),
  laborFee:optionalNumericText.default(''),
  versionFee:optionalNumericText.default(''),
+ sampleFee:optionalNumericText.default(''),
  follower:z.string().trim().max(100).default(''),
  notes:z.string().max(5000).default(''),
  dueDate:z.string().trim().refine(v=>v===''||isValidDateString(v),'请填写真实的最晚交期').default(''),
@@ -141,15 +154,28 @@ export const updateOrderPayloadSchema=z.object({
  singleSilverWeight:optionalNumericText.optional(),
  laborFee:optionalNumericText.optional(),
  versionFee:optionalNumericText.optional(),
+ sampleFee:optionalNumericText.optional(),
  follower:z.string().trim().max(100).optional(),
  notes:z.string().max(5000).optional(),
  dueDate:z.string().trim().refine(v=>v===''||isValidDateString(v),'请填写真实的最晚交期').optional()
 }).strict();
 
 export const publishOrderPayloadSchema=z.object({
+ urgent:z.boolean().optional(),
  purchaseNo:z.string().trim().min(1,'请填写采购单号').max(100).optional(),
  expectedPurchaseNo:z.string().min(1).max(100).optional(),
  expectedSourceSequence:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()
+}).strict();
+
+export const publishBatchItemSchema=z.object({
+ urgent:z.boolean().optional(),
+ id:z.string().trim().min(1).max(100),
+ expectedPurchaseNo:z.string().min(1).max(100).optional(),
+ expectedSourceSequence:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()
+}).strict();
+
+export const publishBatchPayloadSchema=z.object({
+ items:z.array(publishBatchItemSchema).min(1,'请至少选择一笔订单').max(500,'单次批量下发最多 500 笔订单')
 }).strict();
 
 export const uploadOrderImagePayloadSchema=z.object({
@@ -159,25 +185,13 @@ export const uploadOrderImagePayloadSchema=z.object({
  dataBase64:z.string().min(1).max(7_500_000)
 }).strict();
 
-export const orderLinkPayloadSchema=z.object({
- previousOrderId:z.string().min(1),
- reason:z.string().trim().min(1).max(1000)
+export const proxyConfirmContractNoticePayloadSchema=z.object({
+ evidence:z.array(z.object({
+  fileName:z.string().trim().min(1).max(200),
+  contentType:z.enum(['image/jpeg','image/png','image/webp']),
+  dataBase64:z.string().min(1).max(7_000_000)
+ }).strict()).min(1,'请至少上传一张聊天记录图片').max(10,'一次最多上传10张聊天记录图片')
 }).strict();
-
-export const proposeChangePayloadSchema=z.discriminatedUnion('kind',[
- z.object({
-  kind:z.literal('amend'),
-  reason:z.string().trim().min(1).max(1000),
-  quantity:positiveQuantitySchema,
-  dueDate:dateStringSchema,
-  requirements:z.string().max(10000),
-  specification:z.string().max(10000).optional()
- }).strict(),
- z.object({
-  kind:z.literal('cancel'),
-  reason:z.string().trim().min(1).max(1000)
- }).strict()
-]);
 
 export const settlementPayloadSchema=z.object({
  cancelQuantity:nonnegativeQuantitySchema,
@@ -188,9 +202,12 @@ export const revisionPayloadSchema=z.object({
  revision:z.number().int().positive()
 }).strict();
 
+const nextShipmentDateSchema=z.string().trim().max(20).optional();
+
 export const shipmentDraftPayloadSchema=z.object({
  quantity:positiveQuantitySchema,
  shippedOn:dateStringSchema,
+ nextShipmentDate:nextShipmentDateSchema,
  note:z.string().max(1000).default(''),
  singleSilverWeight:optionalNumericText.default(''),
  totalSilverWeight:optionalNumericText.default(''),
@@ -200,3 +217,119 @@ export const shipmentDraftPayloadSchema=z.object({
 export const shipmentCommitPayloadSchema=shipmentDraftPayloadSchema.extend({
  requestKey:z.string().min(8).max(100)
 }).strict();
+
+export const batchShipmentItemSchema=z.object({
+ orderId:z.string().trim().min(1).max(100),
+ quantity:positiveQuantitySchema,
+ nextShipmentDate:nextShipmentDateSchema,
+ singleSilverWeight:optionalNumericText.default(''),
+ totalSilverWeight:optionalNumericText.default(''),
+ stoneWeight:optionalNumericText.default(''),
+ note:z.string().max(1000).default('')
+}).strict();
+
+export const batchShipmentCommitPayloadSchema=z.object({
+ shippedOn:dateStringSchema,
+ note:z.string().max(1000).default(''),
+ requestKey:z.string().trim().min(8).max(120),
+ items:z.array(batchShipmentItemSchema).min(1,'请至少选择一笔订单').max(100,'单次合并发货最多 100 笔订单')
+}).strict();
+
+export const shipmentWorkbenchDraftRowSchema=z.object({
+ rowId:z.string().trim().min(1).max(100),
+ orderNumber:z.string().trim().max(100).default(''),
+ orderId:z.string().trim().max(100).default(''),
+ sku:z.string().trim().max(200).default(''),
+ quantity:z.string().trim().max(40).default(''),
+ singleSilverWeight:z.string().trim().max(40).default(''),
+ totalSilverWeight:z.string().trim().max(40).default(''),
+ stoneWeight:z.string().trim().max(40).default(''),
+ shippedOn:z.string().trim().max(20).default(''),
+ nextShipmentDate:nextShipmentDateSchema,
+ note:z.string().max(1000).default(''),
+ overShipReason:z.string().max(1000).default('')
+}).strict();
+
+export const shipmentWorkbenchDraftPayloadSchema=z.object({
+ title:z.string().trim().max(120).default(''),
+ shippedOn:dateStringSchema,
+ note:z.string().max(1000).default(''),
+ rows:z.array(shipmentWorkbenchDraftRowSchema).min(1,'草稿至少包含一行明细').max(200,'单份草稿最多 200 行')
+}).strict();
+
+export const SHORTAGE_CLOSE_MAX_QUANTITY=3;
+
+export const shipmentWorkbenchCommitItemSchema=z.object({
+ orderId:z.string().trim().min(1).max(100),
+ quantity:positiveQuantitySchema,
+ nextShipmentDate:nextShipmentDateSchema,
+ singleSilverWeight:optionalNumericText.default(''),
+ totalSilverWeight:z.string().trim().max(40).default(''),
+ stoneWeight:optionalNumericText.default(''),
+ shippedOn:dateStringSchema.optional(),
+ note:z.string().max(1000).default(''),
+ overShipReason:z.string().trim().max(1000).default('')
+}).strict();
+
+export const shipmentWorkbenchCommitPayloadSchema=z.object({
+ shippedOn:dateStringSchema,
+ note:z.string().max(1000).default(''),
+ draftId:z.string().trim().min(1).max(100).optional(),
+ requestKey:z.string().trim().min(8).max(120),
+ items:z.array(shipmentWorkbenchCommitItemSchema).min(1,'请至少录入一行有效发货明细').max(200,'单次提交最多 200 行发货明细')
+}).strict();
+
+export const overShipmentRequestPayloadSchema=z.object({
+ orderId:z.string().trim().min(1).max(100),
+ quantity:positiveQuantitySchema,
+ shippedOn:dateStringSchema,
+ singleSilverWeight:optionalNumericText.default(''),
+ totalSilverWeight:optionalNumericText.default(''),
+ stoneWeight:optionalNumericText.default(''),
+ note:z.string().max(1000).default(''),
+ reason:z.string().trim().min(1,'请填写超发原因').max(1000),
+ requestKey:z.string().trim().min(8).max(120)
+}).strict();
+
+export const shortageCloseRequestPayloadSchema=z.object({
+ orderId:z.string().trim().min(1).max(100),
+ reason:z.string().trim().min(1,'请填写短缺结单原因').max(1000),
+ requestKey:z.string().trim().min(8).max(120)
+}).strict();
+
+export const shipmentExceptionReviewPayloadSchema=z.object({
+ decision:z.enum(['approve','reject']),
+ reviewNote:z.string().trim().max(1000).default('')
+}).strict();
+
+export const batchProgressPayloadSchema=z.object({
+ orderIds:z.array(z.string().trim().min(1).max(100)).min(1,'请至少选择一笔订单').max(200,'单次最多更新 200 笔订单'),
+ promisedShipDate:z.string().trim().refine(v=>v===''||isValidDateString(v),'请填写真实的预计出货日').optional(),
+ progressNote:z.string().max(500).optional(),
+ delayReason:z.string().trim().max(500).optional()
+}).strict();
+
+export const batchNotifiedPayloadSchema=z.object({
+ changeIds:z.array(z.string().trim().min(1).max(100)).min(1).max(200)
+}).strict();
+
+export type DeliveryAlertKind=
+ |'completed'
+ |'severe_overdue'
+ |'overdue'
+ |'due_today'
+ |'due_soon'
+ |'promised_late'
+ |'missing_due_date'
+ |'normal';
+
+export const DELIVERY_ALERT_LABELS:Record<DeliveryAlertKind,string>={
+ completed:'已发齐',
+ severe_overdue:'严重逾期（≥7天）',
+ overdue:'已逾期（1-6天）',
+ due_today:'今日到期',
+ due_soon:'3天内临期',
+ promised_late:'预计交期晚于交期',
+ missing_due_date:'交期缺失',
+ normal:'正常跟进'
+};

@@ -1,0 +1,2929 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>尚达 SRM 全流程操作手册（采购员 + 供应商图文标注版）</title>
+  <style>
+    :root {
+      --accent: #127a5f;
+      --accent-hover: #0e6650;
+      --accent-soft: #edf7f3;
+      --accent-line: #c3e2d6;
+      --accent-ink: #0e4f3e;
+      --sup-accent: #1d5b96;
+      --sup-soft: #eef5fc;
+      --sup-line: #c3dcf2;
+      --sup-ink: #123e68;
+      --brand-wine-1: #7a2c46;
+      --brand-wine-2: #3a0f1e;
+      --gold: #9a7440;
+      --gold-bright: #f2d29a;
+      --gold-soft: #f6efe2;
+      --ink: #1f2329;
+      --text: #373c43;
+      --muted: #646a73;
+      --subtle: #80868f;
+      --line: #e1e4e8;
+      --line-soft: #eef0f2;
+      --line-strong: #d0d5db;
+      --page: #f5f6f7;
+      --card: #ffffff;
+      --hover: #f2f3f5;
+      --surface-muted: #f8f9fa;
+      --success: #1d7546;
+      --success-border: #c9ebd6;
+      --success-soft: #eaf7ef;
+      --warning: #825e2d;
+      --warning-border: #f0d6ad;
+      --warning-soft: #fffaf2;
+      --danger: #c92a2a;
+      --danger-border: #f0c4c4;
+      --danger-soft: #fff5f5;
+      --radius: 10px;
+      --radius-sm: 6px;
+      --radius-lg: 14px;
+      --shadow-card: 0 1px 3px rgba(31, 35, 41, 0.06);
+      --shadow-float: 0 12px 32px rgba(31, 35, 41, 0.14), 0 2px 8px rgba(31, 35, 41, 0.06);
+      --sidebar-w: 280px;
+      --topbar-h: 60px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: calc(var(--topbar-h) + 20px); }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--ink);
+      background: var(--page);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0; left: 0; width: 0%; height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--sup-accent), var(--gold));
+      z-index: 130;
+      transition: width 100ms linear;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--topbar-h);
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      gap: 14px;
+      z-index: 100;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .menu-toggle {
+      display: none; align-items: center; justify-content: center;
+      width: 36px; height: 36px; border-radius: var(--radius-sm);
+      border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+    .brand-icon { width: 32px; height: 32px; border-radius: 8px; overflow: hidden; flex-shrink: 0; box-shadow: 0 2px 6px rgba(58,15,30,.22); }
+    .brand-title { display: flex; flex-direction: column; line-height: 1.2; }
+    .brand-title strong { font-size: 15px; font-weight: 700; }
+    .brand-title span { font-size: 11px; color: var(--muted); }
+
+    /* Role switch pills in topbar */
+    .role-switch {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface-muted);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .role-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 140ms ease;
+      white-space: nowrap;
+    }
+    .role-btn:hover { color: var(--ink); }
+    .role-btn.active[data-role="all"] { background: var(--ink); color: #fff; }
+    .role-btn.active[data-role="buyer"] { background: var(--accent); color: #fff; }
+    .role-btn.active[data-role="supplier"] { background: var(--sup-accent); color: #fff; }
+
+    .topbar-search { position: relative; flex: 1; max-width: 280px; }
+    .topbar-search input {
+      width: 100%; height: 34px; padding: 0 30px 0 32px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface-muted); color: var(--ink); font-size: 13px; outline: none;
+    }
+    .topbar-search input:focus { background: #fff; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .topbar-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--subtle); pointer-events: none; }
+    .search-clear {
+      position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+      border: none; background: transparent; color: var(--subtle); cursor: pointer; display: none; font-size: 14px; padding: 2px 6px; border-radius: 999px;
+    }
+    .search-status {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 280px;
+      background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+      box-shadow: var(--shadow-float); padding: 8px 12px; font-size: 12px; color: var(--muted);
+      display: none; max-height: 300px; overflow-y: auto;
+    }
+    .search-status.open { display: block; }
+    .search-hit { display: block; padding: 7px 8px; border-radius: var(--radius-sm); text-decoration: none; color: var(--ink); margin-top: 4px; }
+    .search-hit:hover { background: var(--accent-soft); color: var(--accent-ink); }
+    .search-hit strong { display: block; font-size: 13px; }
+    .search-hit small { color: var(--muted); font-size: 12px; }
+
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 34px; padding: 0 12px; border-radius: var(--radius-sm);
+      border: 1px solid var(--line); background: #fff; color: var(--ink);
+      font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { background: var(--hover); border-color: var(--line-strong); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: var(--accent-hover); }
+
+    /* Layout & Sidebar */
+    .layout { display: flex; padding-top: var(--topbar-h); min-height: 100vh; }
+    .sidebar {
+      position: fixed; top: var(--topbar-h); left: 0; bottom: 0; width: var(--sidebar-w);
+      background: var(--card); border-right: 1px solid var(--line); overflow-y: auto;
+      padding: 16px 12px 32px; z-index: 90; transition: transform 200ms ease;
+    }
+    .nav-group { margin-bottom: 16px; }
+    .nav-group-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--subtle);
+      padding: 0 10px 6px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .nav-role-dot { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; font-weight: 600; }
+    .nav-role-dot.buyer { background: var(--accent-soft); color: var(--accent-ink); }
+    .nav-role-dot.supplier { background: var(--sup-soft); color: var(--sup-ink); }
+    .nav-role-dot.both { background: var(--gold-soft); color: var(--gold); }
+    .nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .nav-link {
+      display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+      border-radius: var(--radius-sm); color: var(--text); text-decoration: none; font-size: 13px; line-height: 1.4; position: relative;
+    }
+    .nav-link:hover { background: var(--hover); color: var(--ink); }
+    .nav-link.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+    .nav-link.active.sup { background: var(--sup-soft); color: var(--sup-ink); }
+    .nav-link.active::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); }
+    .nav-link.active.sup::before { background: var(--sup-accent); }
+    .nav-step {
+      display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+      border-radius: 999px; background: var(--surface-muted); border: 1px solid var(--line);
+      color: var(--muted); font-size: 11px; font-weight: 700; flex-shrink: 0;
+    }
+    .nav-link.active .nav-step { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .nav-link.active.sup .nav-step { background: var(--sup-accent); border-color: var(--sup-accent); color: #fff; }
+
+    .sidebar-box {
+      margin-top: 16px; padding: 12px; border-radius: var(--radius);
+      background: var(--surface-muted); border: 1px solid var(--line-soft); font-size: 12px; color: var(--muted);
+    }
+    .sidebar-box strong { display: block; color: var(--ink); margin-bottom: 6px; }
+    .sidebar-box a { display: block; color: var(--accent); text-decoration: none; padding: 2px 0; }
+    .sidebar-box a:hover { text-decoration: underline; }
+    .sidebar-backdrop { display: none; position: fixed; inset: var(--topbar-h) 0 0 0; background: rgba(31,35,41,.42); z-index: 85; }
+
+    /* Role filtering */
+    body[data-role-filter="buyer"] [data-scope="supplier"] { display: none !important; }
+    body[data-role-filter="supplier"] [data-scope="buyer"] { display: none !important; }
+
+    /* Main */
+    .main { margin-left: var(--sidebar-w); flex: 1; min-width: 0; padding: 26px 34px 80px; }
+    .container { max-width: 1060px; margin: 0 auto; }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #ffffff 0%, #f3fbf7 52%, #f1f6fc 100%);
+      border: 1px solid var(--line); border-radius: var(--radius-lg);
+      padding: 28px 30px; box-shadow: var(--shadow-card); margin-bottom: 22px;
+    }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line);
+    }
+    .pill.sup { background: var(--sup-soft); color: var(--sup-ink); border-color: var(--sup-line); }
+    .pill.red { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+    .pill.gold { background: var(--gold-soft); color: var(--gold); border-color: #e6d4b5; }
+    .hero h1 { margin: 0 0 8px; font-size: 26px; font-weight: 700; line-height: 1.3; }
+    .hero p.lead { margin: 0 0 18px; color: var(--text); font-size: 14.5px; max-width: 820px; }
+    .portal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .portal-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; background: #fff; border: 1px solid var(--line);
+      border-radius: var(--radius); text-decoration: none; color: var(--ink);
+      transition: all 140ms ease;
+    }
+    .portal-card:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(18,122,95,.1); transform: translateY(-1px); }
+    .portal-card strong { display: block; font-size: 14px; }
+    .portal-card small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .portal-tag { font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; flex-shrink: 0; }
+
+    /* Dual swimlane overview */
+    .swimlane-box {
+      background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg);
+      padding: 20px 24px; box-shadow: var(--shadow-card); margin-bottom: 24px;
+    }
+    .swimlane-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .swimlane-head h2 { margin: 0; font-size: 16.5px; font-weight: 700; }
+    .swimlane-head span { font-size: 12.5px; color: var(--muted); }
+    .lane {
+      display: grid; grid-template-columns: 108px 1fr; gap: 12px; align-items: stretch;
+      padding: 10px 0; border-top: 1px solid var(--line-soft);
+    }
+    .lane:first-of-type { border-top: none; }
+    .lane-label {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      padding: 10px 8px; border-radius: var(--radius); font-weight: 700; font-size: 13px;
+    }
+    .lane-label.buyer { background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line); }
+    .lane-label.supplier { background: var(--sup-soft); color: var(--sup-ink); border: 1px solid var(--sup-line); }
+    .lane-label small { font-weight: 500; font-size: 11px; margin-top: 2px; opacity: 0.85; }
+    .lane-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .lane-node {
+      display: flex; flex-direction: column; gap: 4px; padding: 10px;
+      border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-muted);
+      text-decoration: none; color: var(--ink); transition: all 140ms ease;
+    }
+    .lane-node:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+    .lane-node.sup:hover { border-color: var(--sup-accent); background: var(--sup-soft); }
+    .lane-node .ln-tag { font-size: 11px; font-weight: 700; color: var(--accent); }
+    .lane-node.sup .ln-tag { color: var(--sup-accent); }
+    .lane-node.pcm .ln-tag { color: var(--brand-wine-1); }
+    .lane-node strong { font-size: 12.5px; line-height: 1.3; }
+    .lane-node p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+    /* Part banner divider */
+    .part-divider {
+      display: flex; align-items: center; gap: 12px; margin: 28px 0 16px;
+      padding: 14px 20px; border-radius: var(--radius); color: #fff;
+    }
+    .part-divider.buyer { background: linear-gradient(135deg, #0e5a46, #168366); }
+    .part-divider.supplier { background: linear-gradient(135deg, #164878, #246bb0); }
+    .part-divider.common { background: linear-gradient(135deg, #2b3038, #464e5a); }
+    .part-divider strong { font-size: 17px; letter-spacing: 0.3px; }
+    .part-divider span { font-size: 13px; opacity: 0.9; }
+
+    /* Section */
+    .section {
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg);
+      padding: 24px 26px; box-shadow: var(--shadow-card); margin-bottom: 22px;
+    }
+    .section-header {
+      display: flex; align-items: flex-start; gap: 14px;
+      padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line-soft);
+    }
+    .section-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 38px; height: 38px; padding: 0 10px; border-radius: 10px;
+      background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; flex-shrink: 0;
+    }
+    .section-badge.sup { background: var(--sup-accent); }
+    .section-badge.pcm { background: linear-gradient(135deg, var(--brand-wine-1), var(--brand-wine-2)); color: var(--gold-bright); }
+    .section-badge.neutral { background: var(--ink); }
+    .section-kicker { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+    .section-kicker.sup { color: var(--sup-accent); }
+    .section-kicker.pcm { color: var(--brand-wine-1); }
+    .section h2 { margin: 0 0 4px; font-size: 19.5px; font-weight: 700; line-height: 1.35; }
+    .section-desc { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+    h3 { margin: 20px 0 10px; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    h3::before { content: ""; width: 4px; height: 15px; border-radius: 2px; background: var(--accent); flex-shrink: 0; }
+    .sup-sec h3::before { background: var(--sup-accent); }
+    p { margin: 0 0 10px; color: var(--text); }
+    ul, ol { margin: 0 0 12px; padding-left: 20px; color: var(--text); }
+    li { margin-bottom: 5px; }
+
+    /* Annotated Screenshot Card */
+    .shot-card {
+      margin: 16px 0 20px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius);
+      background: #fff;
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(31, 35, 41, 0.07);
+    }
+    .shot-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: #f2f4f7; border-bottom: 1px solid var(--line);
+    }
+    .shot-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .shot-dots { display: flex; gap: 5px; }
+    .shot-dots i { width: 9px; height: 9px; border-radius: 50%; background: #cbd2da; display: inline-block; }
+    .shot-title strong { font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shot-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .shot-btn {
+      font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 5px;
+      border: 1px solid var(--line-strong); background: #fff; color: var(--ink); cursor: pointer;
+    }
+    .shot-btn:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+
+    .shot-stage {
+      position: relative;
+      width: 100%;
+      background: #e9ecef;
+      cursor: zoom-in;
+      line-height: 0;
+    }
+    .shot-stage img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .shot-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+    .shot-card.hide-ann .shot-svg { opacity: 0; }
+
+    .shot-legend {
+      padding: 12px 16px;
+      background: #fafbfc;
+      border-top: 1px solid var(--line-soft);
+    }
+    .shot-legend ol {
+      list-style: none; margin: 0; padding: 0;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px;
+    }
+    .shot-legend li {
+      display: flex; align-items: flex-start; gap: 8px;
+      margin: 0; font-size: 13px; color: var(--ink); line-height: 1.5;
+    }
+    .leg-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 999px;
+      background: #c92a2a; color: #fff; font-size: 12px; font-weight: 700;
+      flex-shrink: 0; margin-top: 1px;
+    }
+
+    /* Steps & UI badges */
+    .steps { list-style: none; padding: 0; margin: 12px 0 16px; display: flex; flex-direction: column; gap: 10px; }
+    .step-item {
+      display: flex; gap: 12px; padding: 13px 15px; border-radius: var(--radius);
+      border: 1px solid var(--line-soft); background: var(--surface-muted);
+    }
+    .step-num {
+      display: inline-flex; align-items: center; justify-content: center; width: 25px; height: 25px;
+      border-radius: 999px; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 700; flex-shrink: 0; margin-top: 1px;
+    }
+    .sup-sec .step-num { background: var(--sup-accent); }
+    .step-body { flex: 1; min-width: 0; }
+    .step-body strong.step-title { display: block; font-size: 14.5px; color: var(--ink); margin-bottom: 3px; }
+    .step-body p:last-child { margin-bottom: 0; }
+
+    .ui {
+      display: inline-block; padding: 1px 7px; border-radius: 5px;
+      background: #eef1f5; border: 1px solid #d9dfe6; color: var(--ink);
+      font-size: 12.5px; font-weight: 600; line-height: 1.5;
+    }
+    .ui.primary { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+    .ui.sup { background: var(--sup-soft); border-color: var(--sup-line); color: var(--sup-ink); }
+    .ui.warn { background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning); }
+    .ui.danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+    kbd {
+      display: inline-block; padding: 1px 6px; font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px; font-weight: 600; color: var(--ink); background: #fff;
+      border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; line-height: 1.4;
+    }
+    .mono {
+      font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+      background: var(--surface-muted); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line-soft);
+    }
+
+    /* Callouts & Formula & Cards */
+    .callout { padding: 12px 15px; border-radius: var(--radius); border: 1px solid var(--line); margin: 14px 0; font-size: 13.5px; }
+    .callout-title { font-weight: 700; margin-bottom: 4px; }
+    .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+    .callout.tip { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+    .callout.sup { background: var(--sup-soft); border-color: var(--sup-line); color: var(--sup-ink); }
+    .callout.warn { background: var(--warning-soft); border-color: var(--warning-border); color: #67491f; }
+    .callout.danger { background: var(--danger-soft); border-color: var(--danger-border); color: #8c2323; }
+
+    .formula-box {
+      padding: 13px 16px; border-radius: var(--radius);
+      background: linear-gradient(90deg, var(--accent-soft), #f8fcfa);
+      border: 1px solid var(--accent-line); margin: 12px 0 16px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .formula-box strong { font-size: 14.5px; color: var(--accent-ink); }
+    .formula-box small { font-size: 12.5px; color: var(--text); }
+
+    .card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
+    .card-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .info-card { padding: 13px 15px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-muted); }
+    .info-card h4 { margin: 0 0 5px; font-size: 14px; color: var(--ink); }
+    .info-card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+    th { background: var(--surface-muted); font-weight: 600; color: var(--ink); white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .mini-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-muted); color: var(--muted); }
+    .mini-tag.green { background: var(--success-soft); color: var(--success); }
+    .mini-tag.red { background: var(--danger-soft); color: var(--danger); }
+
+    /* Checklist & FAQ */
+    .checklist { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .checklist label {
+      display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+      border-radius: var(--radius-sm); border: 1px solid var(--line); background: #fff; cursor: pointer;
+    }
+    .checklist input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0; }
+    .checklist label.checked { background: var(--success-soft); border-color: var(--success-border); color: var(--muted); }
+    .checklist label.checked span { text-decoration: line-through; }
+
+    .faq-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    details.faq-item { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; overflow: hidden; }
+    details.faq-item[open] { border-color: var(--accent-line); }
+    details.faq-item summary {
+      padding: 12px 15px; font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer;
+      list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item summary::after { content: "＋"; color: var(--accent); font-weight: 700; }
+    details.faq-item[open] summary::after { content: "－"; }
+    details.faq-item .faq-body { padding: 10px 15px 14px; border-top: 1px solid var(--line-soft); font-size: 13.5px; }
+
+    /* Lightbox modal */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 200; background: rgba(15, 19, 25, 0.88);
+      display: none; flex-direction: column; align-items: center; justify-content: center; padding: 18px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-top {
+      width: 100%; max-width: 1320px; display: flex; align-items: center; justify-content: space-between;
+      color: #fff; margin-bottom: 10px; gap: 12px;
+    }
+    .lightbox-top strong { font-size: 15px; }
+    .lightbox-controls { display: flex; gap: 8px; }
+    .lb-btn {
+      border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12);
+      color: #fff; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    .lb-btn:hover { background: rgba(255,255,255,.24); }
+    .lightbox-body {
+      position: relative; max-width: 1320px; max-height: calc(100vh - 150px);
+      background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5);
+      line-height: 0;
+    }
+    .lightbox-body img { display: block; max-width: 100%; max-height: calc(100vh - 150px); width: auto; height: auto; }
+    .lightbox-body svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .lightbox.hide-ann .lightbox-body svg { opacity: 0; }
+    .lightbox-legend {
+      width: 100%; max-width: 1320px; margin-top: 10px; color: #e9ecef; font-size: 13px;
+      display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center;
+    }
+    .lightbox-legend span.lb-leg-item { display: inline-flex; align-items: center; gap: 6px; }
+
+    .doc-footer { text-align: center; color: var(--subtle); font-size: 12.5px; padding: 18px 0 8px; }
+
+    @media (max-width: 1120px) {
+      .lane-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .role-switch .hide-md { display: none; }
+    }
+    @media (max-width: 920px) {
+      .menu-toggle { display: inline-flex; }
+      .sidebar { transform: translateX(-100%); box-shadow: var(--shadow-float); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-backdrop.open { display: block; }
+      .main { margin-left: 0; padding: 18px 14px 64px; }
+      .portal-grid, .card-grid, .card-grid.cols-3, .shot-legend ol { grid-template-columns: 1fr; }
+      .lane { grid-template-columns: 1fr; }
+      .lane-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topbar-search { display: none; }
+      .section { padding: 18px 16px; }
+      .hero { padding: 20px 16px; }
+    }
+    @media print {
+      .topbar, .sidebar, .sidebar-backdrop, .progress-bar, .no-print, .lightbox { display: none !important; }
+      .layout { padding-top: 0; display: block; }
+      .main { margin-left: 0; padding: 0; }
+      .container { max-width: none; }
+      body { background: #fff; font-size: 12px; }
+      .section, .hero, .swimlane-box, .shot-card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body data-role-filter="all">
+  <div class="progress-bar" id="progressBar" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" class="menu-toggle" id="menuToggle" aria-label="展开或收起目录">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <a href="#top" class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024">
+            <defs><linearGradient id="srm-logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a2c46"/><stop offset="1" stop-color="#3a0f1e"/></linearGradient></defs>
+            <rect width="1024" height="1024" fill="url(#srm-logo-bg)"/>
+            <g stroke="#f2d29a" stroke-width="46" stroke-linecap="round"><path d="M512 318 L356 682"/><path d="M512 318 L668 682"/><path d="M356 682 L668 682"/></g>
+            <g fill="#f2d29a"><circle cx="512" cy="318" r="86"/><circle cx="356" cy="682" r="86"/><circle cx="668" cy="682" r="86"/></g>
+          </svg>
+        </span>
+        <span class="brand-title">
+          <strong>尚达 SRM 全流程操作手册</strong>
+          <span>采购员 + 供应商 · 真实系统截图与红框标注版</span>
+        </span>
+      </a>
+    </div>
+
+    <div class="role-switch" role="group" aria-label="按角色切换阅读范围">
+      <button type="button" class="role-btn active" data-role="all">全部<span class="hide-md">全流程</span></button>
+      <button type="button" class="role-btn" data-role="buyer">我是采购员</button>
+      <button type="button" class="role-btn" data-role="supplier">我是供应商</button>
+    </div>
+
+    <div class="topbar-search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" id="searchInput" placeholder="搜索：回填、加急、代确认、发货、收货…" autocomplete="off">
+      <button type="button" class="search-clear" id="searchClear" aria-label="清空">×</button>
+      <div class="search-status" id="searchResults"></div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn primary" id="printBtn">打印 / 存 PDF</button>
+    </div>
+  </header>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="手册目录">
+      <div class="nav-group">
+        <div class="nav-group-title"><span>总览与登录</span><span class="nav-role-dot both">通用</span></div>
+        <ul class="nav-list">
+          <li><a class="nav-link active" href="#overview"><span class="nav-step">总</span>双角色全流程总览</a></li>
+          <li><a class="nav-link" href="#login"><span class="nav-step">登</span>系统登录（员工 / 供应商）</a></li>
+        </ul>
+      </div>
+
+      <div class="nav-group" data-scope="buyer">
+        <div class="nav-group-title"><span>采购员操作篇</span><span class="nav-role-dot buyer">采购员</span></div>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="#b-pcm"><span class="nav-step">1</span>尚达 PCM 下发合同</a></li>
+          <li><a class="nav-link" href="#b-orders"><span class="nav-step">2</span>采购订单与回填单号</a></li>
+          <li><a class="nav-link" href="#b-publish"><span class="nav-step">3</span>下发供应商与加急标记</a></li>
+          <li><a class="nav-link" href="#b-changes"><span class="nav-step">4</span>合同变更确认与贴图代确认</a></li>
+          <li><a class="nav-link" href="#b-shipments"><span class="nav-step">5</span>跟进发货与打印送货单</a></li>
+          <li><a class="nav-link" href="#b-receipts"><span class="nav-step">6</span>收货工作台与收货记录</a></li>
+        </ul>
+      </div>
+
+      <div class="nav-group" data-scope="supplier">
+        <div class="nav-group-title"><span>供应商操作篇</span><span class="nav-role-dot supplier">供应商</span></div>
+        <ul class="nav-list">
+          <li><a class="nav-link sup" href="#s-orders"><span class="nav-step">1</span>我的订单：下载与回复交期</a></li>
+          <li><a class="nav-link sup" href="#s-changes"><span class="nav-step">2</span>变更记录：确认知悉变更</a></li>
+          <li><a class="nav-link sup" href="#s-workbench"><span class="nav-step">3</span>发货工作台：选款与分批发货</a></li>
+          <li><a class="nav-link sup" href="#s-shipments"><span class="nav-step">4</span>发货记录：查单与打印送货单</a></li>
+        </ul>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title"><span>效率、排错与核对</span><span class="nav-role-dot both">通用</span></div>
+        <ul class="nav-list">
+          <li><a class="nav-link" href="#tips"><span class="nav-step">技</span>快捷键与工作台技巧</a></li>
+          <li><a class="nav-link" href="#faq"><span class="nav-step">问</span>高频常见问题解答</a></li>
+          <li><a class="nav-link" href="#checklist"><span class="nav-step">核</span>双角色日常自检清单</a></li>
+        </ul>
+      </div>
+
+      <div class="sidebar-box">
+        <strong>正式系统入口</strong>
+        <a href="https://mongo.u622068.nyat.app:19092" target="_blank" rel="noopener">尚达 PCM（仅采购/内部）↗</a>
+        <a href="/orders" target="_blank" rel="noopener">尚达 SRM（采购 + 供应商）↗</a>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line-soft);">
+          提示：点击任意截图可全屏放大，标注箭头与编号均可一键显示/隐藏。
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" id="top">
+      <div class="container">
+
+        <!-- HERO -->
+        <section class="hero" id="overview">
+          <div class="hero-badges">
+            <span class="pill">采购员端（PCM → SRM）</span>
+            <span class="pill sup">供应商端（接单 → 发货）</span>
+            <span class="pill red">18 张真机高清截图 · 精准红框与箭头标注</span>
+            <span class="pill gold">2026年12月正式版</span>
+          </div>
+          <h1>尚达 SRM 全流程图文操作手册（采购员 + 供应商合订版）</h1>
+          <p class="lead">
+            本手册整合<strong>采购员</strong>与<strong>供应商</strong>两端完整业务闭环：从采购员在<strong>尚达 PCM</strong>下发合同起，到<strong>尚达 SRM</strong>回填采购单号、下发与加急、供应商接单下载与回复预计出货日、合同变更双向确认（含贴图代确认）、供应商发货工作台登记、直至采购员收货工作台入账。<strong>顶部可一键按「我是采购员 / 我是供应商」切换只看自己的章节，点击任意截图均可全屏放大。</strong>
+          </p>
+          <div class="portal-grid">
+            <a class="portal-card" href="https://mongo.u622068.nyat.app:19092" target="_blank" rel="noopener">
+              <div>
+                <strong>尚达 PCM · 合同管理（采购员使用）</strong>
+                <small>勾选合同点击「下发供应商（导出文件）」、正式重发变更、取消原单</small>
+              </div>
+              <span class="portal-tag">前往 PCM ↗</span>
+            </a>
+            <a class="portal-card" href="/orders" target="_blank" rel="noopener">
+              <div>
+                <strong>尚达 SRM · 供应商协作平台（双方共用入口）</strong>
+                <small>公司员工走飞书登录；供应商使用公司分配的账号密码登录</small>
+              </div>
+              <span class="portal-tag">前往 SRM ↗</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- DUAL SWIMLANE -->
+        <section class="swimlane-box" aria-label="采购员与供应商双泳道协同流程">
+          <div class="swimlane-head">
+            <h2>采购员 ↔ 供应商全链路协同总图（点击卡片直达图文步骤）</h2>
+            <span>数据由尚达 PCM 单向推送至尚达 SRM，SRM 不反向修改 PCM</span>
+          </div>
+
+          <div class="lane" data-scope="buyer">
+            <div class="lane-label buyer">采购员泳道<small>飞书登录</small></div>
+            <div class="lane-steps">
+              <a class="lane-node pcm" href="#b-pcm"><span class="ln-tag">第 1 步 · PCM</span><strong>下发合同导原表</strong><p>保存含隐藏匹配码的 Excel</p></a>
+              <a class="lane-node" href="#b-orders"><span class="ln-tag">第 2 步 · SRM</span><strong>回填单号并下发</strong><p>传原表一键回填或逐款加急</p></a>
+              <a class="lane-node" href="#b-changes"><span class="ln-tag">第 3 步 · 变更</span><strong>确认通知 / 贴图代签</strong><p>PCM 重发后一次确认并通知</p></a>
+              <a class="lane-node" href="#b-shipments"><span class="ln-tag">第 4 步 · 发货</span><strong>查出货单与排期</strong><p>看预计下次发货日、打送货单</p></a>
+              <a class="lane-node" href="#b-receipts"><span class="ln-tag">第 5 步 · 收货</span><strong>模板导入登记收货</strong><p>实收只填合格数，次品单列</p></a>
+            </div>
+          </div>
+
+          <div class="lane" data-scope="supplier">
+            <div class="lane-label supplier">供应商泳道<small>账号密码登录</small></div>
+            <div class="lane-steps">
+              <a class="lane-node sup" href="#login"><span class="ln-tag">第 1 步 · 登录</span><strong>账号登录并改密</strong><p>初始密码 123456，首登改密</p></a>
+              <a class="lane-node sup" href="#s-orders"><span class="ln-tag">第 2 步 · 接单</span><strong>下载合同与复交期</strong><p>首下起算交期，填预计出货日</p></a>
+              <a class="lane-node sup" href="#s-changes"><span class="ln-tag">第 3 步 · 变更</span><strong>确认已知悉变更</strong><p>收到通知后点确认变更</p></a>
+              <a class="lane-node sup" href="#s-workbench"><span class="ln-tag">第 4 步 · 发货</span><strong>发货工作台填报</strong><p>多选 SKU、填数量/重量/下次日</p></a>
+              <a class="lane-node sup" href="#s-shipments"><span class="ln-tag">第 5 步 · 留档</span><strong>打印/导出送货单</strong><p>支持 A4 打印与带图 Excel</p></a>
+            </div>
+          </div>
+        </section>
+
+        <!-- COMMON LOGIN -->
+        <section class="section" id="login">
+          <div class="section-header">
+            <div class="section-badge neutral">登</div>
+            <div class="section-title-group">
+              <div class="section-kicker">公共入口 · 尚达 SRM</div>
+              <h2>区分身份登录尚达 SRM（公司员工 vs 供应商）</h2>
+              <p class="section-desc">尚达 SRM 登录页默认选中「供应商」，公司内部员工需手动切换到「公司员工 · 飞书登录」。</p>
+            </div>
+          </div>
+
+          <div data-scope="buyer">
+            <h3>采购员 / 公司内部人员登录方式</h3>
+            <p>公司员工在所有环境一律使用<strong>飞书登录</strong>（无账号密码入口）。打开尚达 SRM 后，先点击左侧 <span class="ui primary">公司员工（飞书登录）</span>，再点击 <span class="ui primary">使用飞书账号登录</span>，授权后自动进入「采购订单」。</p>
+            
+  <figure class="shot-card" data-shot-id="01-login-employee">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 1｜尚达 SRM 登录页（公司员工飞书登录操作标注）</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/01-login-employee.jpg" alt="图 1｜尚达 SRM 登录页（公司员工飞书登录操作标注）" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-01-login-employee" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-01-login-employee" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="1016.4" y="262.0" width="137.9" height="58.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1016.4" y="262.0" width="137.9" height="58.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1016.4" cy="262.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-01-login-employee)"/>
+        <text x="1016.4" y="266.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 980.4 291.0 Q 998.4 291.0 1016.4 291.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 980.4 291.0 Q 998.4 291.0 1016.4 291.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-01-login-employee)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-01-login-employee)">
+          <rect x="814.4" y="276.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="830.4" cy="291.0" r="9.5" fill="#ffffff"/>
+          <text x="830.4" y="295.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="846.4" y="296.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">切至「公司员工」</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="1016.4" y="332.0" width="275.9" height="52.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1016.4" y="332.0" width="275.9" height="52.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1016.4" cy="332.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-01-login-employee)"/>
+        <text x="1016.4" y="336.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 980.4 358.0 Q 998.4 358.0 1016.4 358.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 980.4 358.0 Q 998.4 358.0 1016.4 358.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-01-login-employee)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-01-login-employee)">
+          <rect x="829.4" y="343.0" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="845.4" cy="358.0" r="9.5" fill="#ffffff"/>
+          <text x="845.4" y="362.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="861.4" y="363.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">点飞书账号登录</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>采购员先切换身份为「公司员工 · 飞书登录」</span></li><li><span class="leg-num">2</span><span>点击「使用飞书账号登录」完成飞书授权进入工作台</span></li></ol>
+    </figcaption>
+  </figure>
+          </div>
+
+          <div data-scope="supplier">
+            <h3>供应商登录方式与首次修改初始密码</h3>
+            <p>供应商账号由公司管理员在「供应商管理」统一分配（不提供公开注册），<strong>初始默认密码为 <span class="mono">123456</span></strong>（密码长度要求 6 至 128 位）。使用初始密码首次登录成功后，系统会自动引导设置您自己的新密码，设置完成后即可进入「我的订单」。</p>
+            
+  <figure class="shot-card" data-shot-id="02-login-supplier">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 2｜尚达 SRM 登录页（供应商账号密码登录操作标注）</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/02-login-supplier.jpg" alt="图 2｜尚达 SRM 登录页（供应商账号密码登录操作标注）" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-02-login-supplier" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-02-login-supplier" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="1154.2" y="262.0" width="137.9" height="58.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1154.2" y="262.0" width="137.9" height="58.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1154.2" cy="262.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-02-login-supplier)"/>
+        <text x="1154.2" y="266.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1223.2 226.0 Q 1223.2 244.0 1223.2 262.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1223.2 226.0 Q 1223.2 244.0 1223.2 262.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-02-login-supplier)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-02-login-supplier)">
+          <rect x="1132.2" y="196.0" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1148.2" cy="211.0" r="9.5" fill="#ffffff"/>
+          <text x="1148.2" y="215.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="1164.2" y="216.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">保持选中「供应商」</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="1016.4" y="328.0" width="275.9" height="202.4" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1016.4" y="328.0" width="275.9" height="202.4" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1016.4" cy="328.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-02-login-supplier)"/>
+        <text x="1016.4" y="332.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 980.4 429.2 Q 998.4 429.2 1016.4 429.2" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 980.4 429.2 Q 998.4 429.2 1016.4 429.2" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-02-login-supplier)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-02-login-supplier)">
+          <rect x="814.4" y="414.2" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="830.4" cy="429.2" r="9.5" fill="#ffffff"/>
+          <text x="830.4" y="433.2" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="846.4" y="434.2" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">填账号与初始密码</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="1016.4" y="478.3" width="275.9" height="52.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1016.4" y="478.3" width="275.9" height="52.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1016.4" cy="478.3" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-02-login-supplier)"/>
+        <text x="1016.4" y="482.8" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1154.3 566.3 Q 1154.3 548.3 1154.3 530.3" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1154.3 566.3 Q 1154.3 548.3 1154.3 530.3" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-02-login-supplier)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-02-login-supplier)">
+          <rect x="1086.8" y="566.3" width="135" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1102.8" cy="581.3" r="9.5" fill="#ffffff"/>
+          <text x="1102.8" y="585.3" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="1118.8" y="586.3" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">点击登录系统</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>供应商保持选中「供应商」身份</span></li><li><span class="leg-num">2</span><span>填写公司分配的账号与密码（初始默认 123456）</span></li><li><span class="leg-num">3</span><span>点击「登录系统」（首次登录会引导修改初始密码）</span></li></ol>
+    </figcaption>
+  </figure>
+          </div>
+
+          <div class="callout tip">
+            <div class="callout-title">登录过期不会丢失已填内容</div>
+            <p>若停留页面过久导致登录态失效，系统会弹出「登录已过期 · 原地恢复」窗口，页面下方已填写的表单与草稿都会原地保留；按提示重新验证原账号后点击恢复即可继续操作。</p>
+          </div>
+        </section>
+
+        <!-- ==================== BUYER PART ==================== -->
+        <div class="part-divider buyer" data-scope="buyer">
+          <div>
+            <strong>第一篇 · 采购员全流程操作指南（尚达 PCM → 尚达 SRM）</strong><br>
+            <span>覆盖合同下发、Excel 回填采购单号、单笔/批量下发与加急、合同变更确认与贴图代确认、发货跟进及收货入账</span>
+          </div>
+        </div>
+
+        <!-- BUYER STEP 1: PCM -->
+        <section class="section" id="b-pcm" data-scope="buyer">
+          <div class="section-header">
+            <div class="section-badge pcm">01</div>
+            <div class="section-title-group">
+              <div class="section-kicker pcm">采购员第 1 步 · 尚达 PCM</div>
+              <h2>在尚达 PCM 下发合同并保存含「匹配码」的原 Excel</h2>
+              <p class="section-desc">所有合同下单采购记录均从尚达 PCM「合同管理」正式发起下发，推送到尚达 SRM 并同步导出原表。</p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">进入「合同管理」并勾选待下发合同</strong><p>用本人飞书账号登录尚达 PCM，点击顶部 <span class="ui">合同管理</span>，勾选需要下发的一条或多条合同（支持多家供应商一并勾选）。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">点击「下发供应商（导出文件）」并妥善保留原 Excel</strong><p>点击绿色按钮 <span class="ui primary">下发供应商（导出文件）</span> 后，系统自动将本批合同按<strong>采购批次号</strong>推送到尚达 SRM「采购订单（待下发）」，并下载一份 <code>.xlsx</code> 文件。文件最右侧含有一列<strong>隐藏的「匹配码」</strong>，请直接在原文件填「采购单号」，切勿删隐藏列或新建空白表粘贴。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="03-pcm-contracts">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 3｜尚达 PCM「合同管理」勾选合同并下发供应商操作标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/03-pcm-contracts.jpg" alt="图 3｜尚达 PCM「合同管理」勾选合同并下发供应商操作标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-03-pcm-contracts" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-03-pcm-contracts" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="180.7" y="12.0" width="83.9" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="180.7" y="12.0" width="83.9" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="180.7" cy="14.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-03-pcm-contracts)"/>
+        <text x="180.7" y="18.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 300.6 34.0 Q 282.6 34.0 264.6 34.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 300.6 34.0 Q 282.6 34.0 264.6 34.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-03-pcm-contracts)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-03-pcm-contracts)">
+          <rect x="300.6" y="19.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="316.6" cy="34.0" r="9.5" fill="#ffffff"/>
+          <text x="316.6" y="38.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="332.6" y="39.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">进入「合同管理」</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="35.1" y="360.0" width="24.0" height="24.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="35.1" y="360.0" width="24.0" height="24.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="35.1" cy="360.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-03-pcm-contracts)"/>
+        <text x="35.1" y="364.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 95.0 372.0 Q 77.0 372.0 59.0 372.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 95.0 372.0 Q 77.0 372.0 59.0 372.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-03-pcm-contracts)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-03-pcm-contracts)">
+          <rect x="95.0" y="357.0" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="111.0" cy="372.0" r="9.5" fill="#ffffff"/>
+          <text x="111.0" y="376.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="127.0" y="377.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">勾选待下发合同</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="20.0" y="236.0" width="208.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="20.0" y="236.0" width="208.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="20.0" cy="236.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-03-pcm-contracts)"/>
+        <text x="20.0" y="240.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 264.0 258.0 Q 246.0 258.0 228.0 258.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 264.0 258.0 Q 246.0 258.0 228.0 258.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-03-pcm-contracts)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-03-pcm-contracts)">
+          <rect x="264.0" y="243.0" width="199" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="280.0" cy="258.0" r="9.5" fill="#ffffff"/>
+          <text x="280.0" y="262.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="296.0" y="263.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">下发供应商(导出文件)</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>在尚达 PCM 顶部进入「合同管理」</span></li><li><span class="leg-num">2</span><span>勾选需要下发的合同记录（支持多选）</span></li><li><span class="leg-num">3</span><span>点击「下发供应商（导出文件）」，推送到 SRM 并下载含隐藏匹配码的原 Excel</span></li></ol>
+    </figcaption>
+  </figure>
+
+          <div class="callout warn">
+            <div class="callout-title">区分两个按钮，避免误触发合同变更</div>
+            <p>首次下发或正式变更重发点 <span class="ui primary">下发供应商（导出文件）</span>；若只是补导一份相同内容的合同留底，请点右侧的 <span class="ui">导出合同（不变更状态）</span>，不会新增变更记录。采购线下发 Excel 不算供应商下载，也不起算 SRM 最晚交期。</p>
+          </div>
+        </section>
+
+        <!-- BUYER STEP 2: ORDERS & BACKFILL -->
+        <section class="section" id="b-orders" data-scope="buyer">
+          <div class="section-header">
+            <div class="section-badge">02</div>
+            <div class="section-title-group">
+              <div class="section-kicker">采购员第 2 步 · 尚达 SRM 采购订单</div>
+              <h2>熟悉工作台并上传原 Excel 批量回填采购单号</h2>
+              <p class="section-desc">尚达 PCM 推送的订单初始为「待下发」状态且供应商不可见；填入采购单号并下发后供应商才能接单。</p>
+            </div>
+          </div>
+
+          <p>登录尚达 SRM 后默认进入 <span class="ui primary">采购订单</span>。同批次订单左侧带有彩色竖条且默认折叠（点序号旁箭头展开）。系统已取消独立「订单详情」页，所有操作均通过<strong>工具栏「菜单」</strong>或<strong>右键订单行</strong>就地办理。</p>
+
+          
+  <figure class="shot-card" data-shot-id="04-buyer-orders">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 4｜尚达 SRM 采购员「采购订单」主导航、状态卡、工具栏与菜单入口标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/04-buyer-orders.jpg" alt="图 4｜尚达 SRM 采购员「采购订单」主导航、状态卡、工具栏与菜单入口标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-04-buyer-orders" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-04-buyer-orders" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="6.0" y="60.0" width="179.0" height="277.6" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="6.0" y="60.0" width="179.0" height="277.6" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="14.0" cy="60.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-04-buyer-orders)"/>
+        <text x="14.0" y="64.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 95.5 373.6 Q 95.5 355.6 95.5 337.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 95.5 373.6 Q 95.5 355.6 95.5 337.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-04-buyer-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-04-buyer-orders)">
+          <rect x="15.0" y="373.6" width="161" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="31.0" cy="388.6" r="9.5" fill="#ffffff"/>
+          <text x="31.0" y="392.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="47.0" y="393.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">左侧 6 大主导航</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="213.1" y="71.0" width="456.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="213.1" y="71.0" width="456.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="213.1" cy="71.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-04-buyer-orders)"/>
+        <text x="213.1" y="75.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 705.1 93.0 Q 687.1 93.0 669.1 93.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 705.1 93.0 Q 687.1 93.0 669.1 93.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-04-buyer-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-04-buyer-orders)">
+          <rect x="705.1" y="78.0" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="721.1" cy="93.0" r="9.5" fill="#ffffff"/>
+          <text x="721.1" y="97.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="737.1" y="98.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">顶部状态计数卡</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="365.0" y="120.0" width="105.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="365.0" y="120.0" width="105.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="365.0" cy="120.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-04-buyer-orders)"/>
+        <text x="365.0" y="124.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 417.4 84.0 Q 417.4 102.0 417.4 120.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 417.4 84.0 Q 417.4 102.0 417.4 120.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-04-buyer-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-04-buyer-orders)">
+          <rect x="357.4" y="54.0" width="120" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="373.4" cy="69.0" r="9.5" fill="#ffffff"/>
+          <text x="373.4" y="73.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="389.4" y="74.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">共用工具栏</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="4">
+        <!-- Outer white halo for contrast -->
+        <rect x="475.1" y="226.4" width="222.1" height="42.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="475.1" y="226.4" width="222.1" height="42.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="475.1" cy="226.4" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-04-buyer-orders)"/>
+        <text x="475.1" y="230.9" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">4</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 733.1 247.4 Q 715.1 247.4 697.1 247.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 733.1 247.4 Q 715.1 247.4 697.1 247.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-04-buyer-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-04-buyer-orders)">
+          <rect x="733.1" y="232.4" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="749.1" cy="247.4" r="9.5" fill="#ffffff"/>
+          <text x="749.1" y="251.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">4</text>
+          <text x="765.1" y="252.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">上传回填采购单号</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>左侧 6 大主导航（采购订单、变更记录、发货记录、供应商管理、收货工作台、收货记录）</span></li><li><span class="leg-num">2</span><span>顶部状态计数卡：一键切换全部 / 待下发 / 待发货 / 已逾期 / 已发齐</span></li><li><span class="leg-num">3</span><span>共用工具栏（筛选 / 排序 / 字段配置 / 菜单 / 搜索 / 显示设置）</span></li><li><span class="leg-num">4</span><span>点「菜单 → 上传回填采购单号」批量导入原表并下发</span></li></ol>
+    </figcaption>
+  </figure>
+
+          <h3>推荐方式：上传原 Excel 批量回填采购单号（可一步下发）</h3>
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">在原表填好「采购单号」后上传</strong><p>打开上一步从 PCM 下载的原 Excel 填写「采购单号」（未填行会自动跳过）。回到 SRM 点 <span class="ui primary">菜单 → 上传回填采购单号</span>，支持点击选择、拖入文件或直接按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴（20 MB 以内 <code>.xlsx</code>）。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">核对预览并选择「仅保存」或「保存并下发」</strong><p>核对全部 / 待回填 / 跳过 / 异常计数（有任意异常时需修正 Excel 后点「更换文件」重传）。无异常时：若需给个别款勾「加急」，先点 <span class="ui">仅保存采购单号</span>；若无需加急直接发给供应商，点 <span class="ui primary">保存并下发 → 确认保存并立即下发</span> 一步完成。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="05-buyer-backfill">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 5｜「上传 Excel 回填采购单号」弹窗识别预览与一步下发操作标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/05-buyer-backfill.jpg" alt="图 5｜「上传 Excel 回填采购单号」弹窗识别预览与一步下发操作标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-05-buyer-backfill" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-05-buyer-backfill" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="384.5" y="246.9" width="582.0" height="76.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="384.5" y="246.9" width="582.0" height="76.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="384.5" cy="246.9" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-05-buyer-backfill)"/>
+        <text x="384.5" y="251.4" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1002.5 284.9 Q 984.5 284.9 966.5 284.9" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1002.5 284.9 Q 984.5 284.9 966.5 284.9" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-05-buyer-backfill)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-05-buyer-backfill)">
+          <rect x="1002.5" y="269.9" width="168" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1018.5" cy="284.9" r="9.5" fill="#ffffff"/>
+          <text x="1018.5" y="288.9" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="1034.5" y="289.9" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">选/拖/粘原合同表</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="710.7" y="341.8" width="242.8" height="35.2" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="710.7" y="341.8" width="242.8" height="35.2" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="710.7" cy="341.8" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-05-buyer-backfill)"/>
+        <text x="710.7" y="346.3" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 989.5 359.4 Q 971.5 359.4 953.5 359.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 989.5 359.4 Q 971.5 359.4 953.5 359.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-05-buyer-backfill)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-05-buyer-backfill)">
+          <rect x="989.5" y="344.4" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1005.5" cy="359.4" r="9.5" fill="#ffffff"/>
+          <text x="1005.5" y="363.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="1021.5" y="364.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对预览状态页签</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="602.4" y="684.6" width="190.4" height="46.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="602.4" y="684.6" width="190.4" height="46.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="602.4" cy="684.6" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-05-buyer-backfill)"/>
+        <text x="602.4" y="689.1" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 697.5 760.0 Q 697.5 745.3 697.5 730.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 697.5 760.0 Q 697.5 745.3 697.5 730.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-05-buyer-backfill)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-05-buyer-backfill)">
+          <rect x="622.0" y="760.0" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="638.0" cy="775.0" r="9.5" fill="#ffffff"/>
+          <text x="638.0" y="779.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="654.0" y="780.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">仅保存采购单号</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="4">
+        <!-- Outer white halo for contrast -->
+        <rect x="792.8" y="684.6" width="173.7" height="46.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="792.8" y="684.6" width="173.7" height="46.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="792.8" cy="684.6" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-05-buyer-backfill)"/>
+        <text x="792.8" y="689.1" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">4</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1002.5 707.6 Q 984.5 707.6 966.5 707.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1002.5 707.6 Q 984.5 707.6 966.5 707.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-05-buyer-backfill)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-05-buyer-backfill)">
+          <rect x="1002.5" y="692.6" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1018.5" cy="707.6" r="9.5" fill="#ffffff"/>
+          <text x="1018.5" y="711.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">4</text>
+          <text x="1034.5" y="712.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">保存并一步下发</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>支持点击选择、拖拽或按 Ctrl+V 直接粘贴原合同 Excel</span></li><li><span class="leg-num">2</span><span>核对回填预览状态页签（全部 / 待回填 / 跳过 / 异常）</span></li><li><span class="leg-num">3</span><span>暂不下发（如要单独勾加急）点「仅保存采购单号」</span></li><li><span class="leg-num">4</span><span>无异常直接发给供应商点「保存并下发」一步完成</span></li></ol>
+    </figcaption>
+  </figure>
+        </section>
+
+        <!-- BUYER STEP 3: PUBLISH & URGENT -->
+        <section class="section" id="b-publish" data-scope="buyer">
+          <div class="section-header">
+            <div class="section-badge">03</div>
+            <div class="section-title-group">
+              <div class="section-kicker">采购员第 3 步 · 下发、加急与来源核对</div>
+              <h2>手工填单号、勾选「加急」批量下发与核对来源资料</h2>
+              <p class="section-desc">除 Excel 回填外，采购员也可在表格直接填采购单号、向下填充、勾选「加急」下发或一键生成微信提醒。</p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">表格内填单号 & 向下填充</strong><p>双击待下发订单的「采购单号」单元格（或按 <kbd>Enter</kbd> / <kbd>F2</kbd>）即可输入；拖动单元格右下角拖柄向下拉，或选中区域按 <kbd>Ctrl</kbd>+<kbd>D</kbd>，可将单号快速填充到多笔待下发订单（已下发订单自动跳过）。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">单笔 / 批量下发与勾选「加急」</strong><p><strong>单笔下发</strong>：右键订单行 → 点 <span class="ui primary">下发订单</span> → 可勾选「本款加急」后确认。<br><strong>批量下发</strong>：在勾选列按住左键上下拖选多笔订单 → 点 <span class="ui primary">菜单 → 批量下发给供应商</span> → 按款勾选 <span class="ui warn">加急</span> → 点 <span class="ui primary">确认下发</span>。加急款会在供应商备注末尾自动换行标红「加急」。</p></div></li>
+            <li class="step-item"><span class="step-num">3</span><div class="step-body"><strong class="step-title">遇版本差异先「核对来源资料」& 选发微信提醒</strong><p>若订单提示来源差异或附件待校验，右键订单行 → 点 <span class="ui warn">核对来源资料</span>，可对照「来源版本间实际变化」与「最新来源与当前执行」，支持「向尚达 PCM 补查来源」「拉取并校验附件」及「确认已核对，保留当前执行安排」。勾选多笔订单还可在菜单点 <span class="ui">生成微信提醒文案</span>，系统按供应商自动分组防错发他厂。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="06-buyer-publish">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 6｜「批量下发给供应商」弹窗勾选加急与确认下发操作标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/06-buyer-publish.jpg" alt="图 6｜「批量下发给供应商」弹窗勾选加急与确认下发操作标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-06-buyer-publish" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-06-buyer-publish" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="412.5" y="316.2" width="526.0" height="30.4" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="412.5" y="316.2" width="526.0" height="30.4" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="412.5" cy="316.2" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-06-buyer-publish)"/>
+        <text x="412.5" y="320.7" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 376.5 331.4 Q 394.5 331.4 412.5 331.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 376.5 331.4 Q 394.5 331.4 412.5 331.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-06-buyer-publish)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-06-buyer-publish)">
+          <rect x="225.5" y="316.4" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="241.5" cy="331.4" r="9.5" fill="#ffffff"/>
+          <text x="241.5" y="335.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="257.5" y="336.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对可下发笔数</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="412.5" y="425.2" width="526.0" height="30.4" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="412.5" y="425.2" width="526.0" height="30.4" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="412.5" cy="425.2" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-06-buyer-publish)"/>
+        <text x="412.5" y="429.7" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 974.5 440.4 Q 956.5 440.4 938.5 440.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 974.5 440.4 Q 956.5 440.4 938.5 440.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-06-buyer-publish)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-06-buyer-publish)">
+          <rect x="974.5" y="425.4" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="990.5" cy="440.4" r="9.5" fill="#ffffff"/>
+          <text x="990.5" y="444.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="1006.5" y="445.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">按款勾选「加急」</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="818.1" y="577.5" width="124.5" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="818.1" y="577.5" width="124.5" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="818.1" cy="577.5" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-06-buyer-publish)"/>
+        <text x="818.1" y="582.0" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 978.6 599.5 Q 960.6 599.5 942.6 599.5" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 978.6 599.5 Q 960.6 599.5 942.6 599.5" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-06-buyer-publish)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-06-buyer-publish)">
+          <rect x="978.6" y="584.5" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="994.6" cy="599.5" r="9.5" fill="#ffffff"/>
+          <text x="994.6" y="603.5" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="1010.6" y="604.5" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">确认下发生成附件</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>核对本次勾选订单中可办理与跳过的笔数说明</span></li><li><span class="leg-num">2</span><span>可按款单独勾选「加急」，系统自动在供应商备注末尾换行标红</span></li><li><span class="leg-num">3</span><span>点击「确认下发」即按采购单号自动拆单生成供应商附件 Excel</span></li></ol>
+    </figcaption>
+  </figure>
+
+          <div class="formula-box">
+            <strong>自动拆单命名与最晚交期计算口径</strong>
+            <small>• <strong>下发附件命名</strong>：系统按「供应商 + 采购单号 + 合同模板」自动生成独立 Excel（每份仅含 1 个采购单号），格式如 <span class="mono">星禾饰品-PO001-26122401.xlsx</span>；同单号分次下发不覆盖旧文件。</small>
+            <small>• <strong>未变更款最晚交期</strong> ＝ 供应商首次下载日期 ＋ 货期天数（北京时间自然日）。未下载时留空；重复下载不顺延交期。</small>
+          </div>
+        </section>
+
+        <!-- BUYER STEP 4: CONTRACT CHANGES & PROXY CONFIRM -->
+        <section class="section" id="b-changes" data-scope="buyer">
+          <div class="section-header">
+            <div class="section-badge">04</div>
+            <div class="section-title-group">
+              <div class="section-kicker">采购员第 4 步 · 合同变更闭环（重点）</div>
+              <h2>变更记录：「确认并通知供应商」与贴图「代供应商确认」</h2>
+              <p class="section-desc">合同变更统一从尚达 PCM 重新下发并在 SRM 立即生效；随后在「变更记录」一次完成通知，并由供应商自行确认或采购上传聊天截图代确认。</p>
+            </div>
+          </div>
+
+          <div class="callout danger">
+            <div class="callout-title">合同变更与取消原单的唯一规范入口</div>
+            <p>尚达 SRM <strong>不提供</strong>手工改单、取消原单或换供应商入口。任何数量、交期、规格或价格变更，须在尚达 PCM 改单审批后由采购在 PCM「合同管理」再次点击 <span class="ui primary">下发供应商（导出文件）</span>；取消原单与换供应商也一律回尚达 PCM 办理。</p>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">采购员一次完成「确认并通知供应商」</strong><p>PCM 正式重发后，SRM 订单立即生效并出现「有待确认变更」提醒。进入左侧 <span class="ui">变更记录</span>，核对「变更前 → 变更后」内容，右键该条记录（触屏点行号）→ 点击 <span class="ui primary">确认并通知供应商</span>。系统一次记录「采购确认并通知时间」并向供应商发送站内待办，状态变为「待供应商确认」。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">供应商自行确认，或由采购贴图「代供应商确认变更」</strong><p>若供应商未在系统点确认、但已在微信等渠道明确回复同意，负责采购员可右键该条「待供应商确认」记录 → 点 <span class="ui primary">代供应商确认变更</span> → 选择、拖入或直接按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴至少 1 张聊天截图（JPG/PNG/WEBP，单张 ≤ 5 MB，合计 ≤ 25 MB，最多 10 张）→ 核对缩略图无坏图后提交。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="07-buyer-changes">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 7｜采购员「变更记录」右键「确认并通知供应商」与行内缩略图展示标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/07-buyer-changes.jpg" alt="图 7｜采购员「变更记录」右键「确认并通知供应商」与行内缩略图展示标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-07-buyer-changes" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-07-buyer-changes" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="213.1" y="71.0" width="270.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="213.1" y="71.0" width="270.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="213.1" cy="71.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-07-buyer-changes)"/>
+        <text x="213.1" y="75.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 519.1 93.0 Q 501.1 93.0 483.1 93.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 519.1 93.0 Q 501.1 93.0 483.1 93.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-07-buyer-changes)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-07-buyer-changes)">
+          <rect x="519.1" y="78.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="535.1" cy="93.0" r="9.5" fill="#ffffff"/>
+          <text x="535.1" y="97.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="551.1" y="98.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">切换确认状态范围</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="327.0" y="315.6" width="306.1" height="42.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="327.0" y="315.6" width="306.1" height="42.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="327.0" cy="315.6" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-07-buyer-changes)"/>
+        <text x="327.0" y="320.1" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 669.0 336.6 Q 651.0 336.6 633.0 336.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 669.0 336.6 Q 651.0 336.6 633.0 336.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-07-buyer-changes)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-07-buyer-changes)">
+          <rect x="669.0" y="321.6" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="685.0" cy="336.6" r="9.5" fill="#ffffff"/>
+          <text x="685.0" y="340.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="701.0" y="341.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">确认并通知供应商</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="945.0" y="358.0" width="155.9" height="64.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="945.0" y="358.0" width="155.9" height="64.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="945.0" cy="358.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-07-buyer-changes)"/>
+        <text x="945.0" y="362.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1022.9 458.0 Q 1022.9 440.0 1022.9 422.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1022.9 458.0 Q 1022.9 440.0 1022.9 422.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-07-buyer-changes)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-07-buyer-changes)">
+          <rect x="939.9" y="458.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="955.9" cy="473.0" r="9.5" fill="#ffffff"/>
+          <text x="955.9" y="477.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="971.9" y="478.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">行内查看聊天截图</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>切换「全部 / 待确认 / 已确认」范围，零条也可切换</span></li><li><span class="leg-num">2</span><span>右键变更记录行 → 点「确认并通知供应商」一次完成确认与发送站内待办</span></li><li><span class="leg-num">3</span><span>采购代确认后，聊天截图缩略图直接显示在行内，双方可点开看原图</span></li></ol>
+    </figcaption>
+  </figure>
+          
+  <figure class="shot-card" data-shot-id="08-buyer-proxy-confirm">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 8｜「代供应商确认变更」弹窗粘贴/选择聊天截图与核对提交标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/08-buyer-proxy-confirm.jpg" alt="图 8｜「代供应商确认变更」弹窗粘贴/选择聊天截图与核对提交标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-08-buyer-proxy-confirm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-08-buyer-proxy-confirm" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="382.4" y="176.8" width="586.0" height="123.2" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="382.4" y="176.8" width="586.0" height="123.2" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="382.4" cy="176.8" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-08-buyer-proxy-confirm)"/>
+        <text x="382.4" y="181.3" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 346.4 238.4 Q 364.4 238.4 382.4 238.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 346.4 238.4 Q 364.4 238.4 382.4 238.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-08-buyer-proxy-confirm)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-08-buyer-proxy-confirm)">
+          <rect x="180.4" y="223.4" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="196.4" cy="238.4" r="9.5" fill="#ffffff"/>
+          <text x="196.4" y="242.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="212.4" y="243.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对变更前后内容</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="382.4" y="368.8" width="586.0" height="76.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="382.4" y="368.8" width="586.0" height="76.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="382.4" cy="368.8" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-08-buyer-proxy-confirm)"/>
+        <text x="382.4" y="373.3" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1004.4 406.8 Q 986.4 406.8 968.4 406.8" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1004.4 406.8 Q 986.4 406.8 968.4 406.8" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-08-buyer-proxy-confirm)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-08-buyer-proxy-confirm)">
+          <rect x="1004.4" y="391.8" width="205" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1020.4" cy="406.8" r="9.5" fill="#ffffff"/>
+          <text x="1020.4" y="410.8" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="1036.4" y="411.8" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">选图/拖入/Ctrl+V粘贴</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="382.4" y="476.0" width="586.0" height="147.2" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="382.4" y="476.0" width="586.0" height="147.2" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="382.4" cy="476.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-08-buyer-proxy-confirm)"/>
+        <text x="382.4" y="480.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 346.4 549.6 Q 364.4 549.6 382.4 549.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 346.4 549.6 Q 364.4 549.6 382.4 549.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-08-buyer-proxy-confirm)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-08-buyer-proxy-confirm)">
+          <rect x="164.4" y="534.6" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="180.4" cy="549.6" r="9.5" fill="#ffffff"/>
+          <text x="180.4" y="553.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="196.4" y="554.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">放大核对或移除坏图</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="4">
+        <!-- Outer white halo for contrast -->
+        <rect x="818.5" y="652.2" width="150.1" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="818.5" y="652.2" width="150.1" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="818.5" cy="652.2" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-08-buyer-proxy-confirm)"/>
+        <text x="818.5" y="656.7" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">4</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1004.5 674.2 Q 986.5 674.2 968.5 674.2" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1004.5 674.2 Q 986.5 674.2 968.5 674.2" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-08-buyer-proxy-confirm)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-08-buyer-proxy-confirm)">
+          <rect x="1004.5" y="659.2" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1020.5" cy="674.2" r="9.5" fill="#ffffff"/>
+          <text x="1020.5" y="678.2" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">4</text>
+          <text x="1036.5" y="679.2" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">提交代确认并存证</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>核对本次变更的采购单号、SKU 与变更前后内容</span></li><li><span class="leg-num">2</span><span>点击选择、拖入图片，或在弹窗中直接按 Ctrl+V 粘贴聊天截图</span></li><li><span class="leg-num">3</span><span>提交前可点缩略图放大核对，或点 × 移除坏图</span></li><li><span class="leg-num">4</span><span>全部图片就绪后点击「代供应商确认变更」保存凭证并清除待办</span></li></ol>
+    </figcaption>
+  </figure>
+
+          <div class="formula-box">
+            <strong>变更后最晚交期与确认周期规则</strong>
+            <small>• <strong>已变更款最晚交期</strong> ＝ 供应商确认该款最新变更的日期 ＋ 货期天数（确认前留空，但新要求已立即生效）。</small>
+            <small>• <strong>供应商确认周期</strong> ＝ 变更最终确认时间 － 变更下发时间；确认完成后，双方的「有待确认变更」待办自动清除，行内聊天截图双方均可点开原图。</small>
+          </div>
+        </section>
+
+        <!-- BUYER STEP 5: SHIPMENTS -->
+        <section class="section" id="b-shipments" data-scope="buyer">
+          <div class="section-header">
+            <div class="section-badge">05</div>
+            <div class="section-title-group">
+              <div class="section-kicker">采购员第 5 步 · 发货跟踪</div>
+              <h2>发货记录：查询出货单号、下次发货排期与打印送货单</h2>
+              <p class="section-desc">供应商正式提交发货后，记录按 SKU 一行一条展示在「发货记录」中；草稿不计入正式发货。</p>
+            </div>
+          </div>
+
+          <p>进入左侧 <span class="ui">发货记录</span>（或从采购订单右键点「查看发货记录」按款过滤），核对<strong>出货单号</strong>（下一步收货要用）、本单出货数量、累计出货数量、采购数量、发货日期与未发齐款必填的<strong>预计下次发货日期</strong>。右键明细行可直达对应采购订单、<span class="ui primary">预览 / 打印送货单（A4）</span> 或 <span class="ui">导出带图送货单 Excel</span>。</p>
+
+          
+  <figure class="shot-card" data-shot-id="09-buyer-shipments">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 9｜采购员「发货记录」出货单号、预计下次发货日期与右键送货单操作标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/09-buyer-shipments.jpg" alt="图 9｜采购员「发货记录」出货单号、预计下次发货日期与右键送货单操作标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-09-buyer-shipments" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-09-buyer-shipments" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="245.0" y="217.0" width="180.0" height="88.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="245.0" y="217.0" width="180.0" height="88.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="245.0" cy="217.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-09-buyer-shipments)"/>
+        <text x="245.0" y="221.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 335.0 341.0 Q 335.0 323.0 335.0 305.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 335.0 341.0 Q 335.0 323.0 335.0 305.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-09-buyer-shipments)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-09-buyer-shipments)">
+          <rect x="251.0" y="341.0" width="168" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="267.0" cy="356.0" r="9.5" fill="#ffffff"/>
+          <text x="267.0" y="360.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="283.0" y="361.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">出货单号(收货用)</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="1187.0" y="175.0" width="174.0" height="50.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1187.0" y="175.0" width="174.0" height="50.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1187.0" cy="175.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-09-buyer-shipments)"/>
+        <text x="1187.0" y="179.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1273.0 139.0 Q 1273.5 157.0 1274.0 175.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1273.0 139.0 Q 1273.5 157.0 1274.0 175.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-09-buyer-shipments)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-09-buyer-shipments)">
+          <rect x="1190.0" y="109.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1206.0" cy="124.0" r="9.5" fill="#ffffff"/>
+          <text x="1206.0" y="128.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="1222.0" y="129.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">预计下次发货日期</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="330.9" y="257.0" width="236.0" height="160.8" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="330.9" y="257.0" width="236.0" height="160.8" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="330.9" cy="257.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-09-buyer-shipments)"/>
+        <text x="330.9" y="261.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 602.9 337.4 Q 584.9 337.4 566.9 337.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 602.9 337.4 Q 584.9 337.4 566.9 337.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-09-buyer-shipments)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-09-buyer-shipments)">
+          <rect x="602.9" y="322.4" width="190" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="618.9" cy="337.4" r="9.5" fill="#ffffff"/>
+          <text x="618.9" y="341.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="634.9" y="342.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">右键打印/导出送货单</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>出货单号即下一步收货工作台需填写的「发货单号」</span></li><li><span class="leg-num">2</span><span>未发齐的款式直接展示供应商必填的「预计下次发货日期」</span></li><li><span class="leg-num">3</span><span>右键出货行可定位订单、预览打印 A4 送货单或导出带图送货单 Excel</span></li></ol>
+    </figcaption>
+  </figure>
+        </section>
+
+        <!-- BUYER STEP 6: RECEIPT WORKBENCH & HISTORY -->
+        <section class="section" id="b-receipts" data-scope="buyer">
+          <div class="section-header">
+            <div class="section-badge">06</div>
+            <div class="section-title-group">
+              <div class="section-kicker">采购员第 6 步 · 收货入账</div>
+              <h2>收货工作台登记收货与核对收货记录</h2>
+              <p class="section-desc">按 6 列标准收货模板导入实收合格数与次品数，先预览核对全部明细，再点击确认收货入账。</p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">下载「收货登记模板.xlsx」并按 6 列填写</strong><p>在 <span class="ui">收货工作台</span> 点 <span class="ui primary">下载收货模板</span>，依次填入：<code>发货单号</code>（填发货记录中的出货单号）、<code>SKU</code>、<code>采购单号</code>（同单同款多笔时必填）、<code>实收数量</code>（<strong>只填合格数，不含次品</strong>）、<code>次品数量</code>（单列填写）、<code>次品原因</code>（选填）。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">导入文件 → 预览核对 → 点击「确认收货」</strong><p>点击选择、拖入文件或按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴（<code>.xlsx</code>，3 MB / 500 行以内）。在预览页可切换「本次收货 / 有次品 / 未收齐」复核；确认前需恢复查看全部明细，点击右下角 <span class="ui primary">确认收货</span> 后即可在 <span class="ui">收货记录</span> 核对入账。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="10-buyer-receipt-start">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 10｜「收货工作台」下载模板与导入/粘贴 Excel 入口标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/10-buyer-receipt-start.jpg" alt="图 10｜「收货工作台」下载模板与导入/粘贴 Excel 入口标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-10-buyer-receipt-start" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-10-buyer-receipt-start" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="937.9" y="343.1" width="146.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="937.9" y="343.1" width="146.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="937.9" cy="343.1" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-10-buyer-receipt-start)"/>
+        <text x="937.9" y="347.6" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1010.8 423.1 Q 1010.8 405.1 1010.8 387.1" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1010.8 423.1 Q 1010.8 405.1 1010.8 387.1" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-10-buyer-receipt-start)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-10-buyer-receipt-start)">
+          <rect x="922.3" y="423.1" width="177" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="938.3" cy="438.1" r="9.5" fill="#ffffff"/>
+          <text x="938.3" y="442.1" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="954.3" y="443.1" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">下载 6 列收货模板</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="244.3" y="166.4" width="660.5" height="264.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="244.3" y="166.4" width="660.5" height="264.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="244.3" cy="166.4" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-10-buyer-receipt-start)"/>
+        <text x="244.3" y="170.9" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 574.6 466.4 Q 574.6 448.4 574.6 430.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 574.6 466.4 Q 574.6 448.4 574.6 430.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-10-buyer-receipt-start)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-10-buyer-receipt-start)">
+          <rect x="475.1" y="466.4" width="199" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="491.1" cy="481.4" r="9.5" fill="#ffffff"/>
+          <text x="491.1" y="485.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="507.1" y="486.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">导入/拖入/粘贴收货表</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="1200.0" y="95.1" width="108.0" height="28.8" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1200.0" y="95.1" width="108.0" height="28.8" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1200.0" cy="95.1" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-10-buyer-receipt-start)"/>
+        <text x="1200.0" y="99.6" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1164.0 109.5 Q 1182.0 109.5 1200.0 109.5" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1164.0 109.5 Q 1182.0 109.5 1200.0 109.5" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-10-buyer-receipt-start)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-10-buyer-receipt-start)">
+          <rect x="998.0" y="94.5" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1014.0" cy="109.5" r="9.5" fill="#ffffff"/>
+          <text x="1014.0" y="113.5" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="1030.0" y="114.5" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">查看历史收货记录</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>先点击「下载收货模板」获取 6 列标准收货登记模板.xlsx</span></li><li><span class="leg-num">2</span><span>填好后点击选择、拖入文件或按 Ctrl+V 粘贴上传（3 MB / 500 行以内）</span></li><li><span class="leg-num">3</span><span>右上角可随时进入「查看收货记录」核对历史入账</span></li></ol>
+    </figcaption>
+  </figure>
+          
+  <figure class="shot-card" data-shot-id="11-buyer-receipt-preview">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 11｜「收货工作台」导入后预览核对与确认收货操作标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/11-buyer-receipt-preview.jpg" alt="图 11｜「收货工作台」导入后预览核对与确认收货操作标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-11-buyer-receipt-preview" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-11-buyer-receipt-preview" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="213.1" y="71.0" width="296.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="213.1" y="71.0" width="296.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="213.1" cy="71.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-11-buyer-receipt-preview)"/>
+        <text x="213.1" y="75.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 545.0 93.0 Q 527.0 93.0 509.0 93.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 545.0 93.0 Q 527.0 93.0 509.0 93.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-11-buyer-receipt-preview)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-11-buyer-receipt-preview)">
+          <rect x="545.0" y="78.0" width="175" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="561.0" cy="93.0" r="9.5" fill="#ffffff"/>
+          <text x="561.0" y="97.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="577.0" y="98.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">按次品/未收齐复核</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="213.1" y="162.0" width="1117.1" height="50.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="213.1" y="162.0" width="1117.1" height="50.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="213.1" cy="162.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-11-buyer-receipt-preview)"/>
+        <text x="213.1" y="166.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 771.6 248.0 Q 771.6 230.0 771.6 212.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 771.6 248.0 Q 771.6 230.0 771.6 212.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-11-buyer-receipt-preview)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-11-buyer-receipt-preview)">
+          <rect x="688.6" y="248.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="704.6" cy="263.0" r="9.5" fill="#ffffff"/>
+          <text x="704.6" y="267.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="720.6" y="268.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对文件与总行数</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="1181.7" y="379.0" width="148.4" height="52.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1181.7" y="379.0" width="148.4" height="52.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1181.7" cy="379.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-11-buyer-receipt-preview)"/>
+        <text x="1181.7" y="383.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1255.9 343.0 Q 1255.9 361.0 1255.9 379.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1255.9 343.0 Q 1255.9 361.0 1255.9 379.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-11-buyer-receipt-preview)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-11-buyer-receipt-preview)">
+          <rect x="1172.9" y="313.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1188.9" cy="328.0" r="9.5" fill="#ffffff"/>
+          <text x="1188.9" y="332.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="1204.9" y="333.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">确认收货正式入账</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>可按「本次收货 / 有次品 / 未收齐」分类复核（确认前需恢复全部明细）</span></li><li><span class="leg-num">2</span><span>核对实收（仅合格）、次品与剩余待收数量（次品不扣减待收）</span></li><li><span class="leg-num">3</span><span>核对无误后点击「确认收货」正式登记入账</span></li></ol>
+    </figcaption>
+  </figure>
+          
+  <figure class="shot-card" data-shot-id="12-buyer-receipts">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 12｜「收货记录」历史入账查询与剩余待收核对标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/12-buyer-receipts.jpg" alt="图 12｜「收货记录」历史入账查询与剩余待收核对标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-12-buyer-receipts" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-12-buyer-receipts" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="642.0" y="127.6" width="470.4" height="28.8" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="642.0" y="127.6" width="470.4" height="28.8" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="642.0" cy="127.6" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-12-buyer-receipts)"/>
+        <text x="642.0" y="132.1" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 877.2 91.6 Q 877.2 109.6 877.2 127.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 877.2 91.6 Q 877.2 109.6 877.2 127.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-12-buyer-receipts)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-12-buyer-receipts)">
+          <rect x="795.2" y="61.6" width="164" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="811.2" cy="76.6" r="9.5" fill="#ffffff"/>
+          <text x="811.2" y="80.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="827.2" y="81.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">按单号/SKU 检索</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="201.0" y="217.0" width="1141.0" height="64.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="201.0" y="217.0" width="1141.0" height="64.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="201.0" cy="217.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-12-buyer-receipts)"/>
+        <text x="201.0" y="221.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 771.5 317.0 Q 771.5 299.0 771.5 281.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 771.5 317.0 Q 771.5 299.0 771.5 281.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-12-buyer-receipts)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-12-buyer-receipts)">
+          <rect x="679.5" y="317.0" width="184" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="695.5" cy="332.0" r="9.5" fill="#ffffff"/>
+          <text x="695.5" y="336.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="711.5" y="337.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对实收/次品/待收</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>可按发货单号、采购单号、SKU 或供应商检索历史收货记录</span></li><li><span class="leg-num">2</span><span>每行完整展示出货数量、实收数量、次品数量、剩余待收与登记人</span></li></ol>
+    </figcaption>
+  </figure>
+
+          <div class="formula-box">
+            <strong>收货核心口径：剩余待收数量 ＝ 出货数量 － 累计实收数量</strong>
+            <small>次品不减剩余待收，也不会从实收中二次扣减。例如：出货 100 件 → 首次验收合格 92、次品 5（导入实收 92、次品 5），此时剩余待收为 <strong>8 件</strong> → 后续再实收合格 8 件后，剩余待收归 <strong>0</strong>。</small>
+          </div>
+
+          <div class="callout tip">
+            <div class="callout-title">供应商管理与手工建单补充</div>
+            <p>采购员可在左侧「供应商管理」查看本人负责供应商的货期天数与联系人；如需建档、给供应商开账号/重置密码或交接负责人，请联系系统管理员。极少数非 PCM 来源补单可在「采购订单 → 菜单 → 新建采购订单」下载模板导入（30 MB / 100 笔以内）。</p>
+          </div>
+        </section>
+
+        <!-- ==================== SUPPLIER PART ==================== -->
+        <div class="part-divider supplier" data-scope="supplier">
+          <div>
+            <strong>第二篇 · 供应商全流程操作指南（尚达 SRM 供应商端）</strong><br>
+            <span>覆盖查看与下载采购合同、更新预计出货日、申请短缺结单、确认合同变更、发货工作台多款填报与打印送货单</span>
+          </div>
+        </div>
+
+        <!-- SUPPLIER STEP 1: MY ORDERS -->
+        <section class="section sup-sec" id="s-orders" data-scope="supplier">
+          <div class="section-header">
+            <div class="section-badge sup">01</div>
+            <div class="section-title-group">
+              <div class="section-kicker sup">供应商第 1 步 · 我的订单</div>
+              <h2>下载采购订单 Excel、更新预计出货日与申请短缺结单</h2>
+              <p class="section-desc">供应商登录后默认进入「我的订单」，只展示本厂已正式下发的订单文件，每份对应一个采购单号。</p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">按「未下载」快速找新单，点击绿色表格图标下载 Excel</strong><p>顶部状态栏可直接点 <span class="ui sup">未下载</span> 过滤新到达的采购单；点击行内「附件」列的绿色 Excel 图标（或右键点「下载附件 Excel」）即可保存合同文件。<strong>系统从首次成功下载当天开始起算最晚交期</strong>，重复下载不会顺延交期。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">点击采购单号查看 SKU 明细，并回复「预计出货日」</strong><p>点击蓝绿色的采购单号（或右键选「查看包含订单」）打开订单明细弹窗，逐款核对<strong>加急标记</strong>、采购数量、已发与剩余数量、最晚交期，点击右侧 <span class="ui sup">更新</span> 填报本款预计出货日期与进度备注。</p></div></li>
+            <li class="step-item"><span class="step-num">3</span><div class="step-body"><strong class="step-title">少量尾数无法补齐时，右键「申请短缺结单」</strong><p>若某个 SKU 剩余待发数量大于 0 且<strong>不超过 3 件</strong>、经沟通不再补发，可在「我的订单」右键该文件行（手机点行号）→ 点 <span class="ui warn">申请短缺结单</span> → 勾选对应款式并填写原因提交采购员审批，批准后该款剩余数量结清。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="13-supplier-orders">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 13｜供应商「我的订单」下载状态筛选、附件直下与右键菜单标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/13-supplier-orders.jpg" alt="图 13｜供应商「我的订单」下载状态筛选、附件直下与右键菜单标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-13-supplier-orders" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-13-supplier-orders" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="6.0" y="60.0" width="179.0" height="195.6" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="6.0" y="60.0" width="179.0" height="195.6" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="14.0" cy="60.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-13-supplier-orders)"/>
+        <text x="14.0" y="64.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 95.5 291.6 Q 95.5 273.6 95.5 255.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 95.5 291.6 Q 95.5 273.6 95.5 255.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-13-supplier-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-13-supplier-orders)">
+          <rect x="15.0" y="291.6" width="161" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="31.0" cy="306.6" r="9.5" fill="#ffffff"/>
+          <text x="31.0" y="310.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="47.0" y="311.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">供应商 4 大入口</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="213.1" y="71.0" width="270.0" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="213.1" y="71.0" width="270.0" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="213.1" cy="71.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-13-supplier-orders)"/>
+        <text x="213.1" y="75.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 519.1 93.0 Q 501.1 93.0 483.1 93.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 519.1 93.0 Q 501.1 93.0 483.1 93.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-13-supplier-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-13-supplier-orders)">
+          <rect x="519.1" y="78.0" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="535.1" cy="93.0" r="9.5" fill="#ffffff"/>
+          <text x="535.1" y="97.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="551.1" y="98.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">筛选未下载新单</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="906.0" y="217.0" width="105.3" height="65.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="906.0" y="217.0" width="105.3" height="65.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="906.0" cy="217.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-13-supplier-orders)"/>
+        <text x="906.0" y="221.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 958.7 181.0 Q 958.7 199.0 958.7 217.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 958.7 181.0 Q 958.7 199.0 958.7 217.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-13-supplier-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-13-supplier-orders)">
+          <rect x="875.7" y="151.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="891.7" cy="166.0" r="9.5" fill="#ffffff"/>
+          <text x="891.7" y="170.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="907.7" y="171.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">点图标下载合同表</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="4">
+        <!-- Outer white halo for contrast -->
+        <rect x="361.0" y="245.0" width="320.0" height="177.6" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="361.0" y="245.0" width="320.0" height="177.6" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="361.0" cy="245.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-13-supplier-orders)"/>
+        <text x="361.0" y="249.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">4</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 521.0 458.6 Q 521.0 440.6 521.0 422.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 521.0 458.6 Q 521.0 440.6 521.0 422.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-13-supplier-orders)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-13-supplier-orders)">
+          <rect x="426.0" y="458.6" width="190" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="442.0" cy="473.6" r="9.5" fill="#ffffff"/>
+          <text x="442.0" y="477.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">4</text>
+          <text x="458.0" y="478.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">右键查明细/短缺结单</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>供应商 4 大入口：我的订单、变更记录、发货记录、发货工作台</span></li><li><span class="leg-num">2</span><span>按「全部 / 未下载 / 已下载」快速筛选未处理新单</span></li><li><span class="leg-num">3</span><span>点绿色表格图标直接下载合同 Excel（首次下载开始起算交期）</span></li><li><span class="leg-num">4</span><span>右键订单可下载附件、查看包含订单或申请短缺结单</span></li></ol>
+    </figcaption>
+  </figure>
+          
+  <figure class="shot-card" data-shot-id="14-supplier-order-detail">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 14｜供应商「订单明细」查看加急款、更新预计出货日与下载 Excel 标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/14-supplier-order-detail.jpg" alt="图 14｜供应商「订单明细」查看加急款、更新预计出货日与下载 Excel 标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-14-supplier-order-detail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-14-supplier-order-detail" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="385.4" y="333.7" width="579.9" height="205.2" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="385.4" y="333.7" width="579.9" height="205.2" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="385.4" cy="333.7" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-14-supplier-order-detail)"/>
+        <text x="385.4" y="338.2" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 675.4 297.7 Q 675.4 315.7 675.4 333.7" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 675.4 297.7 Q 675.4 315.7 675.4 333.7" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-14-supplier-order-detail)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-14-supplier-order-detail)">
+          <rect x="584.4" y="267.7" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="600.4" cy="282.7" r="9.5" fill="#ffffff"/>
+          <text x="600.4" y="286.7" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="616.4" y="287.7" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对各款加急与余量</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="871.6" y="421.1" width="46.0" height="40.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="871.6" y="421.1" width="46.0" height="40.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="871.6" cy="421.1" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-14-supplier-order-detail)"/>
+        <text x="871.6" y="425.6" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 953.6 441.1 Q 935.6 441.1 917.6 441.1" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 953.6 441.1 Q 935.6 441.1 917.6 441.1" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-14-supplier-order-detail)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-14-supplier-order-detail)">
+          <rect x="953.6" y="426.1" width="151" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="969.6" cy="441.1" r="9.5" fill="#ffffff"/>
+          <text x="969.6" y="445.1" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="985.6" y="446.1" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">更新预计出货日</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="753.0" y="581.9" width="127.5" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="753.0" y="581.9" width="127.5" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="753.0" cy="581.9" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-14-supplier-order-detail)"/>
+        <text x="753.0" y="586.4" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 816.8 661.9 Q 816.8 643.9 816.8 625.9" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 816.8 661.9 Q 816.8 643.9 816.8 625.9" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-14-supplier-order-detail)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-14-supplier-order-detail)">
+          <rect x="722.8" y="661.9" width="188" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="738.8" cy="676.9" r="9.5" fill="#ffffff"/>
+          <text x="738.8" y="680.9" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="754.8" y="681.9" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">下载本份合同 Excel</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>核对本份订单内每个 SKU 的加急标记、采购数量、已发与剩余数量</span></li><li><span class="leg-num">2</span><span>点击「更新」填写该款的「预计出货日」与进度备注</span></li><li><span class="leg-num">3</span><span>也可在此直接点击「下载 Excel」保存本份合同附件</span></li></ol>
+    </figcaption>
+  </figure>
+        </section>
+
+        <!-- SUPPLIER STEP 2: CHANGES -->
+        <section class="section sup-sec" id="s-changes" data-scope="supplier">
+          <div class="section-header">
+            <div class="section-badge sup">02</div>
+            <div class="section-title-group">
+              <div class="section-kicker sup">供应商第 2 步 · 变更记录</div>
+              <h2>核对合同变更内容并点击「确认变更」</h2>
+              <p class="section-desc">采购员重新下发变更并发送站内通知后，右上角铃铛与订单行会出现「有待确认变更」提示。</p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">核对「变更前 → 变更后」的具体改动</strong><p>点击左侧 <span class="ui sup">变更记录</span>（或点订单行的「有待确认变更」直达本款），逐项查看数量、规格或生产要求的前后对比。合同变更到达即生效，请按最新要求执行生产。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">右键点击「确认变更 → 确认已知悉」完成闭环</strong><p>核对无误后，右键该记录行（手机点行号）→ 点 <span class="ui sup">确认变更</span> → 在弹窗中点击 <span class="ui primary">确认已知悉</span>。确认完成后该款最晚交期自动按「确认日期 + 货期天数」重新计算。</p></div></li>
+            <li class="step-item"><span class="step-num">3</span><div class="step-body"><strong class="step-title">查看采购代确认留存的聊天截图凭证</strong><p>若您此前在微信中已确认并由采购员上传截图代确认，列表行内的「聊天截图」列会显示缩略图与张数，点击即可放大核对原图。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="15-supplier-changes">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 15｜供应商「变更记录」核对变更前后、右键「确认变更」与查看代确认截图标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/15-supplier-changes.jpg" alt="图 15｜供应商「变更记录」核对变更前后、右键「确认变更」与查看代确认截图标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-15-supplier-changes" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-15-supplier-changes" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="637.1" y="217.0" width="316.0" height="93.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="637.1" y="217.0" width="316.0" height="93.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="637.1" cy="217.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-15-supplier-changes)"/>
+        <text x="637.1" y="221.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 795.1 346.1 Q 795.1 328.1 795.1 310.1" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 795.1 346.1 Q 795.1 328.1 795.1 310.1" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-15-supplier-changes)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-15-supplier-changes)">
+          <rect x="712.1" y="346.1" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="728.1" cy="361.1" r="9.5" fill="#ffffff"/>
+          <text x="728.1" y="365.1" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="744.1" y="366.1" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对变更前后差异</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="327.0" y="315.6" width="306.1" height="42.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="327.0" y="315.6" width="306.1" height="42.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="327.0" cy="315.6" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-15-supplier-changes)"/>
+        <text x="327.0" y="320.1" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 669.0 412.6 Q 651.0 374.6 633.0 336.6" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 669.0 412.6 Q 651.0 374.6 633.0 336.6" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-15-supplier-changes)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-15-supplier-changes)">
+          <rect x="669.0" y="397.6" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="685.0" cy="412.6" r="9.5" fill="#ffffff"/>
+          <text x="685.0" y="416.6" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="701.0" y="417.6" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">右键点「确认变更」</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="945.0" y="302.0" width="155.9" height="64.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="945.0" y="302.0" width="155.9" height="64.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="945.0" cy="302.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-15-supplier-changes)"/>
+        <text x="945.0" y="306.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1022.9 402.0 Q 1022.9 384.0 1022.9 366.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1022.9 402.0 Q 1022.9 384.0 1022.9 366.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-15-supplier-changes)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-15-supplier-changes)">
+          <rect x="931.9" y="402.0" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="947.9" cy="417.0" r="9.5" fill="#ffffff"/>
+          <text x="947.9" y="421.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="963.9" y="422.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">查看采购代确认截图</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>核对「变更前 → 变更后」的具体修改内容</span></li><li><span class="leg-num">2</span><span>收到采购通知后，右键记录点击「确认变更 → 确认已知悉」</span></li><li><span class="leg-num">3</span><span>若采购员代确认，行内会展示聊天截图缩略图，供应商也可点开查看</span></li></ol>
+    </figcaption>
+  </figure>
+        </section>
+
+        <!-- SUPPLIER STEP 3: SHIPMENT WORKBENCH -->
+        <section class="section sup-sec" id="s-workbench" data-scope="supplier">
+          <div class="section-header">
+            <div class="section-badge sup">03</div>
+            <div class="section-title-group">
+              <div class="section-kicker sup">供应商第 3 步 · 发货工作台（核心）</div>
+              <h2>使用发货工作台表格化批量录入发货</h2>
+              <p class="section-desc">支持一次勾选多个采购单号的多个 SKU 合并填写、自动保存草稿，核对送货单后一键正式提交。</p>
+            </div>
+          </div>
+
+          <ol class="steps">
+            <li class="step-item"><span class="step-num">1</span><div class="step-body"><strong class="step-title">打开三栏选款弹窗，一次勾齐本次要发的 SKU</strong><p>进入左侧 <span class="ui sup">发货工作台</span>，点击「采购单号 / SKU」列打开 <span class="ui">选择采购单号与 SKU</span> 弹窗：左栏选采购订单，中栏可多选 SKU（支持搜索与「全选当前结果」），右栏实时汇总整张表已选款式及行号；点 <span class="ui primary">确认选择</span> 自动展开为对应多行。若需增加空白行，点右上角 <span class="ui">+ 添加行</span>（或表格区右键添加，最多 200 行）。</p></div></li>
+            <li class="step-item"><span class="step-num">2</span><div class="step-body"><strong class="step-title">核对「本单出货数量」与必填「预计下次发货日期」</strong><p>选款时系统自动带入未发数量，<strong>分批发货请改成本次实际出货件数</strong>：</p>
+              <ul>
+                <li><strong>本次未发齐时</strong>：「发货日期」右侧的 <span class="ui warn">预计下次发货日期</span> 会自动出现且<strong>必填</strong>；改为发齐后自动清除。</li>
+                <li><strong>超出未发数量（申请超发）时</strong>：可在选款弹窗顶部勾选「包含已发齐 SKU（申请超发）」选入已发齐款，并在「本单出货数量」右侧紧邻的 <span class="ui warn">超发原因</span> 列填写原因。提交后，正常发货写入发货记录，超发整行转采购员审批。</li>
+                <li><strong>重量字段</strong>：「单个银重」「总银重」「石头重量」可按实际独立填写或留空，系统按您所填原样记录、不自动覆盖。</li>
+              </ul>
+            </div></li>
+            <li class="step-item"><span class="step-num">3</span><div class="step-body"><strong class="step-title">核对发货日期并点击「核对发货明细」正式提交</strong><p>每行独立填写「发货日期」（默认今天，不同日期互不影响）。输入过程中草稿自动保存，离开页面再回来不会丢失。全部填妥后点击右下角 <span class="ui primary">核对发货明细</span>，系统按供应商与发货日期生成送货单预览，确认无误再点最终提交即可写入「发货记录」并自动清空草稿。</p></div></li>
+          </ol>
+
+          
+  <figure class="shot-card" data-shot-id="16-supplier-workbench">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 16｜供应商「发货工作台」数量、超发原因、预计下次发货日与提交按钮标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/16-supplier-workbench.jpg" alt="图 16｜供应商「发货工作台」数量、超发原因、预计下次发货日与提交按钮标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-16-supplier-workbench" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-16-supplier-workbench" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="233.0" y="236.4" width="118.2" height="91.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="233.0" y="236.4" width="118.2" height="91.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="233.0" cy="236.4" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-16-supplier-workbench)"/>
+        <text x="233.0" y="240.9" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 292.1 363.4 Q 292.1 345.4 292.1 327.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 292.1 363.4 Q 292.1 345.4 292.1 327.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-16-supplier-workbench)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-16-supplier-workbench)">
+          <rect x="199.1" y="363.4" width="186" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="215.1" cy="378.4" r="9.5" fill="#ffffff"/>
+          <text x="215.1" y="382.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="231.1" y="383.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">点此选采购单与 SKU</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="569.6" y="179.0" width="101.2" height="65.4" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="569.6" y="179.0" width="101.2" height="65.4" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="569.6" cy="179.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-16-supplier-workbench)"/>
+        <text x="569.6" y="183.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 620.2 143.0 Q 620.2 161.0 620.2 179.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 620.2 143.0 Q 620.2 161.0 620.2 179.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-16-supplier-workbench)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-16-supplier-workbench)">
+          <rect x="532.7" y="113.0" width="175" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="548.7" cy="128.0" r="9.5" fill="#ffffff"/>
+          <text x="548.7" y="132.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="564.7" y="133.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">填出货量/超发原因</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="1101.5" y="179.0" width="134.2" height="65.4" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1101.5" y="179.0" width="134.2" height="65.4" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1101.5" cy="179.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-16-supplier-workbench)"/>
+        <text x="1101.5" y="183.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1168.6 143.0 Q 1168.6 161.0 1168.6 179.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1168.6 143.0 Q 1168.6 161.0 1168.6 179.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-16-supplier-workbench)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-16-supplier-workbench)">
+          <rect x="1070.1" y="113.0" width="197" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="1086.1" cy="128.0" r="9.5" fill="#ffffff"/>
+          <text x="1086.1" y="132.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="1102.1" y="133.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">未发齐必填下次发货日</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="4">
+        <!-- Outer white halo for contrast -->
+        <rect x="1183.1" y="415.4" width="145.0" height="48.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1183.1" y="415.4" width="145.0" height="48.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1183.1" cy="415.4" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-16-supplier-workbench)"/>
+        <text x="1183.1" y="419.9" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">4</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1147.1 439.4 Q 1165.1 439.4 1183.1 439.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1147.1 439.4 Q 1165.1 439.4 1183.1 439.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-16-supplier-workbench)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-16-supplier-workbench)">
+          <rect x="965.1" y="424.4" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="981.1" cy="439.4" r="9.5" fill="#ffffff"/>
+          <text x="981.1" y="443.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">4</text>
+          <text x="997.1" y="444.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">核对发货明细并提交</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>点击「采购单号 / SKU」列打开选款弹窗，支持一次多选展开多行</span></li><li><span class="leg-num">2</span><span>填写「本单出货数量」；若超出未发数量，在右侧紧邻列填写「超发原因」</span></li><li><span class="leg-num">3</span><span>逐行填写「发货日期」；未发齐时右侧「预计下次发货日期」自动变为必填</span></li><li><span class="leg-num">4</span><span>草稿自动保存，填妥后点击「核对发货明细」预览送货单并正式提交</span></li></ol>
+    </figcaption>
+  </figure>
+          
+  <figure class="shot-card" data-shot-id="17-supplier-picker">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 17｜「选择采购单号与 SKU」三栏选款弹窗（含申请超发选项）标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/17-supplier-picker.jpg" alt="图 17｜「选择采购单号与 SKU」三栏选款弹窗（含申请超发选项）标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-17-supplier-picker" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-17-supplier-picker" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="170.4" y="148.0" width="204.3" height="40.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="170.4" y="148.0" width="204.3" height="40.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="170.4" cy="148.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-17-supplier-picker)"/>
+        <text x="170.4" y="152.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 410.7 168.0 Q 392.7 168.0 374.7 168.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 410.7 168.0 Q 392.7 168.0 374.7 168.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-17-supplier-picker)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-17-supplier-picker)">
+          <rect x="410.7" y="153.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="426.7" cy="168.0" r="9.5" fill="#ffffff"/>
+          <text x="426.7" y="172.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="442.7" y="173.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">勾此项可申请超发</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="479.2" y="193.0" width="392.7" height="466.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="479.2" y="193.0" width="392.7" height="466.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="479.2" cy="193.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-17-supplier-picker)"/>
+        <text x="479.2" y="197.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 675.5 157.0 Q 675.5 175.0 675.5 193.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 675.5 157.0 Q 675.5 175.0 675.5 193.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-17-supplier-picker)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-17-supplier-picker)">
+          <rect x="606.0" y="127.0" width="139" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="622.0" cy="142.0" r="9.5" fill="#ffffff"/>
+          <text x="622.0" y="146.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="638.0" y="147.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">勾选多个 SKU</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="3">
+        <!-- Outer white halo for contrast -->
+        <rect x="863.8" y="193.0" width="315.8" height="466.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="863.8" y="193.0" width="315.8" height="466.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="863.8" cy="193.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-17-supplier-picker)"/>
+        <text x="863.8" y="197.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">3</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1021.7 157.0 Q 1021.7 175.0 1021.7 193.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1021.7 157.0 Q 1021.7 175.0 1021.7 193.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-17-supplier-picker)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-17-supplier-picker)">
+          <rect x="930.7" y="127.0" width="182" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="946.7" cy="142.0" r="9.5" fill="#ffffff"/>
+          <text x="946.7" y="146.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">3</text>
+          <text x="962.7" y="147.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">右栏汇总已选与行号</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="4">
+        <!-- Outer white halo for contrast -->
+        <rect x="1086.5" y="679.0" width="94.1" height="44.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="1086.5" y="679.0" width="94.1" height="44.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="1086.5" cy="679.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-17-supplier-picker)"/>
+        <text x="1086.5" y="683.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">4</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 1050.5 701.0 Q 1068.5 701.0 1086.5 701.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 1050.5 701.0 Q 1068.5 701.0 1086.5 701.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-17-supplier-picker)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-17-supplier-picker)">
+          <rect x="884.5" y="686.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="900.5" cy="701.0" r="9.5" fill="#ffffff"/>
+          <text x="900.5" y="705.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">4</text>
+          <text x="916.5" y="706.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">确认选择回填表格</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>如需对已发齐款式申请超发，勾选「包含已发齐 SKU（申请超发）」</span></li><li><span class="leg-num">2</span><span>左栏选采购单号，中栏勾选多个 SKU（支持搜索与全选当前结果）</span></li><li><span class="leg-num">3</span><span>右栏汇总整张发货表已选全部款式及所在行号</span></li><li><span class="leg-num">4</span><span>点击「确认选择」自动回填到发货工作台表格中</span></li></ol>
+    </figcaption>
+  </figure>
+        </section>
+
+        <!-- SUPPLIER STEP 4: SHIPMENTS -->
+        <section class="section sup-sec" id="s-shipments" data-scope="supplier">
+          <div class="section-header">
+            <div class="section-badge sup">04</div>
+            <div class="section-title-group">
+              <div class="section-kicker sup">供应商第 4 步 · 发货记录</div>
+              <h2>查询正式出货单与打印/导出带图送货单</h2>
+              <p class="section-desc">正式提交的发货立即生成唯一出货单号并出现在「发货记录」中，支持随时打印随货同行单。</p>
+            </div>
+          </div>
+
+          <p>进入左侧 <span class="ui sup">发货记录</span>，可按出货单号、采购单号、SKU 或发货日期范围查找历次正式发货明细。右键任意出货记录行（手机点行号），即可点击 <span class="ui primary">预览 / 打印送货单（A4）</span> 打印随货纸质单据，或点 <span class="ui">导出带图送货单 Excel</span> 发送电子版给采购或物流留档。</p>
+
+          
+  <figure class="shot-card" data-shot-id="18-supplier-shipments">
+    <div class="shot-bar">
+      <div class="shot-title">
+        <span class="shot-dots"><i></i><i></i><i></i></span>
+        <strong>图 18｜供应商「发货记录」查看正式出货明细与右键打印/导出送货单标注</strong>
+      </div>
+      <div class="shot-actions no-print">
+        <button type="button" class="shot-btn toggle-ann" title="隐藏或显示红框箭头标注">隐藏标注</button>
+        <button type="button" class="shot-btn zoom-shot" title="全屏放大查看高清截图与标注">🔍 放大看图</button>
+      </div>
+    </div>
+    <div class="shot-stage" title="点击放大查看高清截图">
+      <img src="./images/18-supplier-shipments.jpg" alt="图 18｜供应商「发货记录」查看正式出货明细与右键打印/导出送货单标注" loading="lazy" width="1366" height="800">
+      <svg class="shot-svg" viewBox="0 0 1366 800" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+      <marker id="arr-18-supplier-shipments" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e03131"/>
+      </marker>
+      <filter id="sh-18-supplier-shipments" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1f2329" flood-opacity="0.28"/>
+      </filter>
+    </defs>
+      <g class="ann-group" data-num="1">
+        <!-- Outer white halo for contrast -->
+        <rect x="201.0" y="217.0" width="1163.0" height="88.0" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="201.0" y="217.0" width="1163.0" height="88.0" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="201.0" cy="217.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-18-supplier-shipments)"/>
+        <text x="201.0" y="221.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">1</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 782.5 341.0 Q 782.5 323.0 782.5 305.0" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 782.5 341.0 Q 782.5 323.0 782.5 305.0" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-18-supplier-shipments)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-18-supplier-shipments)">
+          <rect x="699.5" y="341.0" width="166" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="715.5" cy="356.0" r="9.5" fill="#ffffff"/>
+          <text x="715.5" y="360.0" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">1</text>
+          <text x="731.5" y="361.0" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">查看正式出货明细</text>
+        </g>
+      </g>
+    
+      <g class="ann-group" data-num="2">
+        <!-- Outer white halo for contrast -->
+        <rect x="330.9" y="257.0" width="236.0" height="124.8" rx="7" fill="rgba(224,49,49,0.08)" stroke="#ffffff" stroke-width="6"/>
+        <!-- Vivid red highlight frame -->
+        <rect x="330.9" y="257.0" width="236.0" height="124.8" rx="7" fill="none" stroke="#e03131" stroke-width="3.2"/>
+        <!-- Corner number badge on box -->
+        <circle cx="330.9" cy="257.0" r="12" fill="#e03131" stroke="#ffffff" stroke-width="2.2" filter="url(#sh-18-supplier-shipments)"/>
+        <text x="330.9" y="261.5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="system-ui,sans-serif">2</text>
+        <!-- Arrow halo & red arrow -->
+        <path d="M 602.9 319.4 Q 584.9 319.4 566.9 319.4" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M 602.9 319.4 Q 584.9 319.4 566.9 319.4" fill="none" stroke="#e03131" stroke-width="2.8" stroke-linecap="round" marker-end="url(#arr-18-supplier-shipments)"/>
+        <!-- Label pill -->
+        <g filter="url(#sh-18-supplier-shipments)">
+          <rect x="602.9" y="304.4" width="203" height="30" rx="15" fill="#c92a2a" stroke="#ffffff" stroke-width="2.2"/>
+          <circle cx="618.9" cy="319.4" r="9.5" fill="#ffffff"/>
+          <text x="618.9" y="323.4" text-anchor="middle" fill="#c92a2a" font-size="12" font-weight="800" font-family="system-ui,sans-serif">2</text>
+          <text x="634.9" y="324.4" fill="#ffffff" font-size="13.5" font-weight="700" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">打印 A4 / 导出带图单</text>
+        </g>
+      </g>
+    
+      </svg>
+    </div>
+    <figcaption class="shot-legend">
+      <ol><li><span class="leg-num">1</span><span>查看正式提交的出货单号、本单与累计出货量及发货日期</span></li><li><span class="leg-num">2</span><span>右键出货记录可直接「预览 / 打印送货单（A4）」或「导出带图送货单 Excel」</span></li></ol>
+    </figcaption>
+  </figure>
+
+          <div class="callout sup">
+            <div class="callout-title">提示：发货工作台键盘录入更省力</div>
+            <p>在发货工作台输入数量和重量后，按 <kbd>Enter</kbd> 直接跳到下一行同列，按 <kbd>Shift</kbd>+<kbd>Enter</kbd> 回到上一行同列；如误删草稿行，可随时撤销本页最近一次删除。</p>
+          </div>
+        </section>
+
+        <!-- ==================== COMMON TIPS, FAQ & CHECKLIST ==================== -->
+        <div class="part-divider common">
+          <div>
+            <strong>第三篇 · 通用效率技巧、常见问题解答与日常自检清单</strong><br>
+            <span>采购员与供应商均可通用的工作台快捷操作与高频排错指南</span>
+          </div>
+        </div>
+
+        <section class="section" id="tips">
+          <div class="section-header">
+            <div class="section-badge neutral">技</div>
+            <div class="section-title-group">
+              <div class="section-kicker">高效办公 · 双方通用</div>
+              <h2>工作台实用技巧与快捷键速查</h2>
+              <p class="section-desc">全系统各列表页面共用同一套工具栏和交互习惯，学会一次全站通用。</p>
+            </div>
+          </div>
+
+          <div class="card-grid">
+            <div class="info-card"><h4>字段配置单击即定位</h4><p>点击工具栏 <span class="ui">字段配置</span>：点眼睛显隐列、拖动排顺序；<strong>直接单击某个字段名</strong>，表格自动横向滚到该列并高亮闪动两次。</p></div>
+            <div class="info-card"><h4>列宽、行高与显示设置</h4><p>拖动表头右边缘调宽、双击恢复默认；拖动行号下边缘调行高；右上角 <span class="ui">显示设置</span> 可切换整页/表内滚动及横向滚动条位置。</p></div>
+            <div class="info-card"><h4>图片悬浮预览与高清缩放</h4><p>鼠标悬停产品图或聊天截图可悬浮看图；点击后支持<strong>滚轮缩放、鼠标拖动、双击复位、左右键切换多图、<kbd>Esc</kbd> 关闭</strong>。</p></div>
+            <div class="info-card"><h4>手机端操作同样顺手</h4><p>触屏/手机端查看任意表格时，<strong>点击行号</strong>即可代替电脑端「鼠标右键」打开该行的业务操作菜单。</p></div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th style="width:24%">快捷键 / 操作</th><th>功能说明</th></tr></thead>
+              <tbody>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>F</kbd></td><td>快速聚焦当前列表搜索框；支持空格分隔多个关键词同时搜索。</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>搜索框内按一次清空、再按一次回原表格单元格；也可关闭弹窗或图片查看器。</td></tr>
+                <tr><td><kbd>Shift</kbd> + <kbd>F10</kbd></td><td>聚焦行内单元格时打开右键业务菜单（触屏直接点行号）。</td></tr>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>D</kbd></td><td>采购订单表格中，将上一行/选区顶行的值（如采购单号）快速向下填充到待下发订单。</td></tr>
+                <tr><td><kbd>Ctrl</kbd> + <kbd>V</kbd></td><td>采购回填单号、收货工作台可直接粘贴 Excel；代供应商确认弹窗可直接粘贴聊天截图。</td></tr>
+                <tr><td><kbd>Shift</kbd> + 鼠标滚轮</td><td>宽表格内快速左右横向滚动；<kbd>Home</kbd> / <kbd>End</kbd> 跳至本行首尾列。</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="section" id="faq">
+          <div class="section-header">
+            <div class="section-badge neutral">问</div>
+            <div class="section-title-group">
+              <div class="section-kicker">高频排错 · 双方通用</div>
+              <h2>常见问题解答（点击展开）</h2>
+              <p class="section-desc">整理采购员与供应商上线协同中最常问的 8 个核心问题。</p>
+            </div>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>1. 【采购】在尚达 PCM 下发合同后，为什么供应商在 SRM 还看不到？</summary>
+              <div class="faq-body"><p>PCM 下发后订单先进入 SRM 采购员的「待下发」状态，供应商此时不可见。采购员须在 SRM 填写或上传 Excel 回填采购单号，并点击「下发给供应商」使订单变为「待发货」后，供应商才能在「我的订单」看到并下载。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>2. 【采购】上传回填采购单号报「异常」被阻断怎么办？</summary>
+              <div class="faq-body"><p>在预览弹窗点「异常」页签看具体行号原因。常见原因：另建空白表丢失了 PCM 导出表最右侧隐藏的「匹配码」列、对应订单已下发不可改号、或包含非本人负责供应商的订单。修正原 Excel 后点「更换文件」重传即可。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>3. 【采购】为什么「变更记录」右键看不到「代供应商确认变更」？</summary>
+              <div class="faq-body"><p>必须先完成第一步「确认并通知供应商」使状态变为「待供应商确认」后，负责该供应商的采购员才能在右键菜单看到「代供应商确认变更」。提交时至少上传 1 张清晰可读的聊天截图，坏图需先移除。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>4. 【采购】导入收货模板报「请补填采购单号」或「实收超量」怎么处理？</summary>
+              <div class="faq-body"><p>同一发货单内同一 SKU 对应多笔采购订单时，必须在模板第 3 列补填采购单号；报实收超量请核对是否误把次品算入了「实收数量」，或此前已登记过收货（实收只填本次合格件数，次品单列填写）。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>5. 【供应商】登录密码忘了、账号登不上去怎么办？</summary>
+              <div class="faq-body"><p>供应商账号由尚达管理员统一分配，默认初始密码为 <span class="mono">123456</span>（首次登录后须改为 6–128 位个人密码）。若忘记密码或账号被停用，请联系对接采购员转请系统管理员重置密码。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>6. 【供应商】为什么发货工作台提交时提示「请填写预计下次发货日期」？</summary>
+              <div class="faq-body"><p>当某款本单出货数量小于未发数量（即本次未发齐）时，系统要求必须逐款填写「预计下次发货日期」以便采购安排排期；若本次实际已发齐，将出货数量改为未发数量即可自动取消该必填项。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>7. 【供应商】单款多发了几件（超发）或者少了 1–3 件不想补发怎么办？</summary>
+              <div class="faq-body"><p><strong>超发</strong>：在「发货工作台」选款弹窗勾选「包含已发齐 SKU（申请超发）」，填写实际出货数量并在右侧「超发原因」栏写明原因提交采购审批，批准后计入正式发货。<br><strong>短缺结单</strong>：剩余大于 0 且不超过 3 件时，在「我的订单」右键对应下发文件 →「申请短缺结单」，勾选该款并写明原因待采购审批。</p></div>
+            </details>
+            <details class="faq-item">
+              <summary>8. 【双方】为什么最晚交期显示为空白，或者合同变更后交期变了？</summary>
+              <div class="faq-body"><p>未变更款的最晚交期 ＝ 供应商首次下载日期 ＋ 货期天数（未下载则留空）；已变更款的最晚交期 ＝ 供应商确认最新变更的日期 ＋ 货期天数（最新变更未最终确认前留空，但新要求自下发起已生效）。</p></div>
+            </details>
+          </div>
+        </section>
+
+        <section class="section" id="checklist">
+          <div class="section-header">
+            <div class="section-badge">核</div>
+            <div class="section-title-group">
+              <div class="section-kicker">可勾选自检表</div>
+              <h2>日常全流程核心检查清单（自动保存勾选进度）</h2>
+              <p class="section-desc">根据角色对照勾选，确保每笔业务闭环清晰、数据准确。</p>
+            </div>
+          </div>
+
+          <ul class="checklist" id="checklistEl">
+            <li data-scope="buyer"><label><input type="checkbox" data-key="b1"><span><strong>【采购】PCM 下发留原表：</strong>在尚达 PCM 点「下发供应商（导出文件）」，直接在原表填采购单号并保留隐藏「匹配码」列。</span></label></li>
+            <li data-scope="buyer"><label><input type="checkbox" data-key="b2"><span><strong>【采购】回填并下发（按需加急）：</strong>上传原表回填并下发；需加急款先仅保存，再勾选加急下发。</span></label></li>
+            <li data-scope="buyer"><label><input type="checkbox" data-key="b3"><span><strong>【采购】变更确认闭环：</strong>PCM 重发变更后，到 SRM 点「确认并通知供应商」；供应商未点确认时粘贴聊天截图代确认。</span></label></li>
+            <li data-scope="buyer"><label><input type="checkbox" data-key="b4"><span><strong>【采购】收货准确入账：</strong>按出货单号填收货模板，实收仅填合格件数、次品单列填写，预览全部明细后确认收货。</span></label></li>
+            <li data-scope="supplier"><label><input type="checkbox" data-key="s1"><span><strong>【供应商】及时下表复交期：</strong>在「我的订单」筛查「未下载」新单，点附件图标下载 Excel，并点采购单号回复「预计出货日」。</span></label></li>
+            <li data-scope="supplier"><label><input type="checkbox" data-key="s2"><span><strong>【供应商】及时确认合同变更：</strong>收到通知后在「变更记录」核对前后差异，右键点「确认变更 → 确认已知悉」。</span></label></li>
+            <li data-scope="supplier"><label><input type="checkbox" data-key="s3"><span><strong>【供应商】规范填报发货：</strong>在「发货工作台」选款填数量与发货日期，未发齐必填预计下次发货日，核对送货单后正式提交并打印随货单。</span></label></li>
+          </ul>
+          <div style="margin-top:12px;display:flex;justify-content:flex-end;" class="no-print">
+            <button type="button" class="btn" id="resetChecklist">重置勾选状态</button>
+          </div>
+        </section>
+
+        <footer class="doc-footer">
+          尚达珠宝 · 尚达 SRM 供应商协作平台全流程图文操作手册（采购员 + 供应商合订版 · 2026年12月）
+        </footer>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Fullscreen Lightbox for Annotated Screenshots -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="高清截图预览">
+    <div class="lightbox-top">
+      <strong id="lbTitle"></strong>
+      <div class="lightbox-controls">
+        <button type="button" class="lb-btn" id="lbToggleAnn">隐藏标注</button>
+        <button type="button" class="lb-btn" id="lbClose">关闭（Esc）</button>
+      </div>
+    </div>
+    <div class="lightbox-body" id="lbBody"></div>
+    <div class="lightbox-legend" id="lbLegend"></div>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Mobile sidebar toggle
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      const menuToggle = document.getElementById('menuToggle');
+      function setSidebar(open) {
+        sidebar.classList.toggle('open', open);
+        backdrop.classList.toggle('open', open);
+      }
+      menuToggle.addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
+      backdrop.addEventListener('click', () => setSidebar(false));
+      sidebar.querySelectorAll('a.nav-link').forEach(link => {
+        link.addEventListener('click', () => { if (window.innerWidth <= 920) setSidebar(false); });
+      });
+
+      // 2. Role filter switcher (All / Buyer / Supplier)
+      const roleBtns = Array.from(document.querySelectorAll('.role-btn'));
+      function applyRole(role) {
+        document.body.setAttribute('data-role-filter', role);
+        roleBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.role === role));
+        updateScrollUI();
+      }
+      const initRole = new URLSearchParams(window.location.search).get('role');
+      if (initRole === 'buyer' || initRole === 'supplier') applyRole(initRole);
+      roleBtns.forEach(btn => btn.addEventListener('click', () => {
+        applyRole(btn.dataset.role);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }));
+
+      // 3. Reading progress & scrollspy
+      const progressBar = document.getElementById('progressBar');
+      const navLinks = Array.from(document.querySelectorAll('.sidebar .nav-link'));
+      function updateScrollUI() {
+        const doc = document.documentElement;
+        const maxScroll = doc.scrollHeight - doc.clientHeight;
+        progressBar.style.width = (maxScroll > 0 ? Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100)) : 0) + '%';
+
+        const visibleItems = navLinks
+          .filter(a => a.offsetParent !== null)
+          .map(link => ({ link, el: document.getElementById(link.getAttribute('href').slice(1)) }))
+          .filter(x => x.el && x.el.offsetParent !== null);
+        let current = visibleItems[0];
+        const offset = window.scrollY + 125;
+        for (const item of visibleItems) {
+          if (item.el.offsetTop <= offset) current = item;
+        }
+        navLinks.forEach(a => a.classList.remove('active'));
+        if (current) current.link.classList.add('active');
+      }
+      window.addEventListener('scroll', updateScrollUI, { passive: true });
+      updateScrollUI();
+
+      // 4. Screenshot annotation toggle & fullscreen lightbox
+      const lightbox = document.getElementById('lightbox');
+      const lbTitle = document.getElementById('lbTitle');
+      const lbBody = document.getElementById('lbBody');
+      const lbLegend = document.getElementById('lbLegend');
+      const lbToggleAnn = document.getElementById('lbToggleAnn');
+
+      function openLightbox(card) {
+        lbTitle.textContent = card.querySelector('.shot-title strong').textContent;
+        lbBody.innerHTML = '';
+        lbBody.appendChild(card.querySelector('.shot-stage img').cloneNode(true));
+        lbBody.appendChild(card.querySelector('.shot-stage svg').cloneNode(true));
+        lbLegend.innerHTML = Array.from(card.querySelectorAll('.shot-legend li')).map(li => {
+          const n = li.querySelector('.leg-num').textContent;
+          const t = li.querySelectorAll('span')[1].textContent;
+          return '<span class="lb-leg-item"><span class="leg-num">' + n + '</span>' + t + '</span>';
+        }).join('');
+        const hidden = card.classList.contains('hide-ann');
+        lightbox.classList.toggle('hide-ann', hidden);
+        lbToggleAnn.textContent = hidden ? '显示标注' : '隐藏标注';
+        lightbox.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      }
+      function closeLightbox() {
+        lightbox.classList.remove('open');
+        document.body.style.overflow = '';
+      }
+
+      document.querySelectorAll('.shot-card').forEach(card => {
+        const toggleBtn = card.querySelector('.toggle-ann');
+        toggleBtn.addEventListener('click', () => {
+          const hidden = card.classList.toggle('hide-ann');
+          toggleBtn.textContent = hidden ? '显示标注' : '隐藏标注';
+        });
+        card.querySelector('.zoom-shot').addEventListener('click', () => openLightbox(card));
+        card.querySelector('.shot-stage').addEventListener('click', () => openLightbox(card));
+      });
+      lbToggleAnn.addEventListener('click', () => {
+        const hidden = lightbox.classList.toggle('hide-ann');
+        lbToggleAnn.textContent = hidden ? '显示标注' : '隐藏标注';
+      });
+      document.getElementById('lbClose').addEventListener('click', closeLightbox);
+      lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox(); });
+
+      // 5. Instant search
+      const searchInput = document.getElementById('searchInput');
+      const searchClear = document.getElementById('searchClear');
+      const searchResults = document.getElementById('searchResults');
+      const searchableNodes = Array.from(document.querySelectorAll('.hero, .section')).map(sec => ({
+        id: sec.id,
+        scope: sec.dataset.scope || 'all',
+        title: (sec.querySelector('h1, h2')?.textContent || '').trim(),
+        text: sec.textContent.replace(/\s+/g, ' ').trim(),
+      }));
+      function esc(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+      function renderSearch() {
+        const q = searchInput.value.trim();
+        searchClear.style.display = q ? 'block' : 'none';
+        if (!q) { searchResults.classList.remove('open'); searchResults.innerHTML = ''; return; }
+        const lower = q.toLowerCase();
+        const hits = [];
+        for (const n of searchableNodes) {
+          const idx = n.text.toLowerCase().indexOf(lower);
+          if (idx >= 0) {
+            const start = Math.max(0, idx - 20);
+            const end = Math.min(n.text.length, idx + q.length + 42);
+            hits.push({ id: n.id, scope: n.scope, title: n.title, snippet: (start > 0 ? '…' : '') + n.text.slice(start, end) + (end < n.text.length ? '…' : '') });
+          }
+        }
+        searchResults.innerHTML = hits.length
+          ? '<div>找到 <strong>' + hits.length + '</strong> 个相关章节：</div>' + hits.map(h =>
+              '<a class="search-hit" href="#' + h.id + '" data-hit-scope="' + h.scope + '"><strong>' + esc(h.title) + '</strong><small>' + esc(h.snippet) + '</small></a>'
+            ).join('')
+          : '<div>未找到包含「' + esc(q) + '」的内容。</div>';
+        searchResults.classList.add('open');
+      }
+      searchInput.addEventListener('input', renderSearch);
+      searchInput.addEventListener('focus', () => { if (searchInput.value.trim()) renderSearch(); });
+      searchClear.addEventListener('click', () => { searchInput.value = ''; renderSearch(); searchInput.focus(); });
+      document.addEventListener('click', (e) => { if (!e.target.closest('.topbar-search')) searchResults.classList.remove('open'); });
+      searchResults.addEventListener('click', (e) => {
+        const hit = e.target.closest('a.search-hit');
+        if (!hit) return;
+        const cur = document.body.getAttribute('data-role-filter');
+        const targetScope = hit.dataset.hitScope;
+        if (cur !== 'all' && targetScope !== 'all' && targetScope !== cur) applyRole('all');
+        searchResults.classList.remove('open');
+      });
+
+      // 6. Print / Save PDF
+      document.getElementById('printBtn').addEventListener('click', () => {
+        document.querySelectorAll('details.faq-item').forEach(d => { d.open = true; });
+        window.print();
+      });
+
+      // 7. Checklist persistence
+      const storageKey = 'srm-combined-manual-checklist-v1';
+      const checks = Array.from(document.querySelectorAll('#checklistEl input[type="checkbox"]'));
+      function loadChecklist() {
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch {}
+        checks.forEach(cb => {
+          cb.checked = Boolean(saved[cb.dataset.key]);
+          cb.closest('label').classList.toggle('checked', cb.checked);
+        });
+      }
+      function saveChecklist() {
+        const state = {};
+        checks.forEach(cb => { state[cb.dataset.key] = cb.checked; });
+        try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch {}
+      }
+      checks.forEach(cb => cb.addEventListener('change', () => {
+        cb.closest('label').classList.toggle('checked', cb.checked);
+        saveChecklist();
+      }));
+      document.getElementById('resetChecklist').addEventListener('click', () => {
+        checks.forEach(cb => { cb.checked = false; cb.closest('label').classList.remove('checked'); });
+        saveChecklist();
+      });
+      loadChecklist();
+    })();
+  </script>
+</body>
+</html>

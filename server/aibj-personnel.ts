@@ -4,10 +4,19 @@ import {z} from 'zod';
 import {audit,fail} from './auth.js';
 import type {Config} from './config.js';
 import type {Database,Queryable} from './db.js';
+import {getFeishuEmployeesByUnionIds} from './feishu-directory.js';
 import {digest,verifySignature} from './integration.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 
 const SNAPSHOT_KEY='aibj_personnel_snapshot';
+let personnelSyncTail=Promise.resolve();
+
+function enqueuePersonnelSync<T>(task:()=>Promise<T>):Promise<T>{
+ const run=personnelSyncTail.then(task);
+ personnelSyncTail=run.then(()=>undefined,()=>undefined);
+ return run;
+}
+
 const personnelEvent=z.object({
  协议版本:z.literal(1), 事件编号:z.string().uuid(), 来源系统:z.literal('AIBJ'),
  运行环境:z.enum(['开发','测试','正式']), 数据范围:z.enum(['隔离测试','正式业务']),
@@ -22,6 +31,27 @@ export async function personnelSyncStarted(db:Queryable){
  return Boolean((await db.query('SELECT 1 FROM app_metadata WHERE key=$1',[SNAPSHOT_KEY])).rowCount);
 }
 
+export async function backfillMissingFeishuAvatars(db:Queryable,config:Config,unionIds?:string[]){
+ if(!config.feishuAppId||!config.feishuAppSecret)return 0;
+ const missing=unionIds?.length
+  ?(await db.query<{union_id:string}>("SELECT union_id FROM app_users WHERE role<>'supplier' AND union_id=ANY($1::text[]) AND union_id NOT LIKE 'demo-feishu-%' AND avatar_url IS NULL",[unionIds])).rows
+  :(await db.query<{union_id:string}>("SELECT union_id FROM app_users WHERE role<>'supplier' AND union_id IS NOT NULL AND union_id NOT LIKE 'demo-feishu-%' AND avatar_url IS NULL")).rows;
+ const ids=missing.map(row=>row.union_id);
+ if(!ids.length)return 0;
+ try{
+  const employees=await getFeishuEmployeesByUnionIds(config,ids,false);
+  let updated=0;
+  for(const [unionId,employee] of employees){
+   if(!employee?.avatarUrl)continue;
+   const result=await db.query("UPDATE app_users SET avatar_url=$2 WHERE role<>'supplier' AND union_id=$1 AND avatar_url IS DISTINCT FROM $2",[unionId,employee.avatarUrl]);
+   updated+=result.rowCount??0;
+  }
+  return updated;
+ }catch{
+  return 0;
+ }
+}
+
 export function registerPersonnelSync(app:FastifyInstance,db:Database,config:Config){
  app.post('/api/integrations/aibj/personnel-snapshots',async req=>{
   const eventId=(req.body as {事件编号?:unknown}|null)?.事件编号;
@@ -31,7 +61,7 @@ export function registerPersonnelSync(app:FastifyInstance,db:Database,config:Con
   const ids=event.人员名单.map(person=>person.飞书统一身份);
   if(new Set(ids).size!==ids.length)fail(400,'人员名单包含重复的飞书身份');
   const rosterDigest=digest(event.人员名单);
-  return db.transaction(async client=>{
+  const result=await enqueuePersonnelSync(()=>db.transaction(async client=>{
    await client.query("SELECT pg_advisory_xact_lock(hashtext('authorization-mutations'))");
    const current=(await client.query<{version:number;digest:string}>(
     `SELECT (value::jsonb->>'version')::bigint::float8 AS version,value::jsonb->>'digest' AS digest FROM app_metadata WHERE key=$1`,[SNAPSHOT_KEY])).rows[0];
@@ -61,6 +91,8 @@ export function registerPersonnelSync(app:FastifyInstance,db:Database,config:Con
    if(!current||event.同步序号>current.version)await client.query('INSERT INTO app_metadata(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
     [SNAPSHOT_KEY,JSON.stringify({version:event.同步序号,digest:rosterDigest})]);
    return {同步序号:event.同步序号,接收结果:'已接收'};
-  });
+  }));
+  if(result.接收结果==='已接收')await backfillMissingFeishuAvatars(db,config,ids);
+  return result;
  });
 }

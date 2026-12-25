@@ -1,8 +1,11 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode,type ClipboardEvent,type KeyboardEvent as ReactKeyboardEvent,type PointerEvent as ReactPointerEvent} from 'react';
 import {Link} from 'react-router-dom';
-import {CaretDown,CaretRight,PencilSimple} from '@phosphor-icons/react';
-import {WorkbenchRowMenuButton,useWorkbenchMenu,workbenchOrderLink,workbenchRowMenu,type WorkbenchMenuItem} from './WorkbenchMenu';
-import {AlertCircle,FilePenLine,ListChecks,MessageSquareMore,Send,Truck} from 'lucide-react';
+import {useWorkbenchDisplay} from './useWorkbenchDisplay';
+import {useOrderCheckboxDrag} from './useOrderCheckboxDrag';
+import {WorkbenchRowMenuButton,useWorkbenchMenu,workbenchRowMenu,type WorkbenchMenuItem} from './WorkbenchMenu';
+import {ChevronRight, FilePenLine, ListChecks, Send, Truck, ChevronDown as CaretDown, Pencil as PencilSimple} from 'lucide-react';
+import {orderListLink} from './order-list-links';
+import {OrderTaskModal,type OrderTask} from './OrderTaskModal';
 import {api,type Order,type OrderWorkflow,qty,orderStatus,isOverdue,isQtyPositive,isQtyZero} from './api';
 import {Badge,Modal,invalidateResource} from './common';
 import {SelectTag} from './SelectTag';
@@ -13,24 +16,29 @@ import {SelectField} from './components/SelectField';
 import {OrderGridResizeHandle} from './OrderGridResizeHandle';
 import {OrderColumnHelp,orderColumnIcon} from './OrderColumnHelp';
 import {OrderImageCell,OrderImagePreviewProvider} from './OrderImagePreview';
+import {OrderNumberText} from './OrderNumberText';
+import {OrderTextReader,OrderTextSummary} from './OrderTextReader';
+import {BusinessTime,formatDateTime} from './BusinessTime';
 import {OrderTableScroller,useOrderPageTableHeader} from './OrderTableScroller';
 import {useOrderVisibleRows} from './useOrderVisibleRows';
+import {revealWorkbenchCell,useRestoreWorkbenchCell,useWorkbenchReturn} from './useWorkbenchReturn';
 import type {OrderHorizontalScrollbarPosition,OrderScrollMode} from './OrderWorkbenchControls';
 import {ORDER_BATCH_INDEX_WIDTH,ORDER_CHECKBOX_WIDTH,ORDER_DEFAULT_ROW_HEIGHT,ORDER_INDEX_WIDTH,ORDER_MAX_COLUMN_WIDTH,ORDER_MAX_ROW_HEIGHT,ORDER_MIN_COLUMN_WIDTH,ORDER_MIN_ROW_HEIGHT,orderRowTextLineCount} from './order-grid-sizing';
 
 export const ORDER_TABLE_COLUMNS:ListColumnDefinition[]=[
- {id:'category',label:'品类'},
- {id:'orderType',label:'订单类型'},
- {id:'supplier',label:'供应商'},
- {id:'purchaseDate',label:'采购日期'},
- {id:'dueDate',label:'最晚交期'},
  {id:'sku',label:'SKU'},
- {id:'productImage',label:'产品图片'},
- {id:'requirements',label:'生产要求'},
- {id:'finalImage',label:'最终确认图片'},
  {id:'effectiveQuantity',label:'采购数量'},
  {id:'shippedQuantity',label:'已发数量'},
  {id:'remainingQuantity',label:'剩余数量'},
+ {id:'supplier',label:'供应商'},
+ {id:'dueDate',label:'最晚交期'},
+ {id:'category',label:'品类'},
+ {id:'orderType',label:'订单类型'},
+ {id:'purchaseDate',label:'采购日期'},
+ {id:'downloadedAt',label:'供应商首次下载'},
+ {id:'productImage',label:'产品图片'},
+ {id:'requirements',label:'生产要求'},
+ {id:'finalImage',label:'最终确认图片'},
  {id:'unit',label:'采购单位'},
  {id:'material',label:'材质'},
  {id:'style',label:'款式'},
@@ -40,6 +48,7 @@ export const ORDER_TABLE_COLUMNS:ListColumnDefinition[]=[
  {id:'totalSilverWeight',label:'总银重'},
  {id:'laborFee',label:'工费'},
  {id:'versionFee',label:'版费'},
+ {id:'sampleFee',label:'样品费'},
  {id:'totalAmount',label:'合计'},
  {id:'follower',label:'跟单员'},
  {id:'notes',label:'供应商备注'},
@@ -49,7 +58,11 @@ export const ORDER_TABLE_COLUMNS:ListColumnDefinition[]=[
 export function migrateOrderQuantityColumns(value:unknown){
  if(!value||typeof value!=='object')return value;
  const saved=value as {order?:unknown;visible?:unknown};
- if(!Array.isArray(saved.order)||!saved.order.includes('deliveryProgress'))return value;
+ if(!Array.isArray(saved.order))return value;
+ const defaults=ORDER_TABLE_COLUMNS.map(field=>field.id);
+ const previous=['category','orderType','supplier','purchaseDate','downloadedAt','dueDate','sku','productImage','requirements','finalImage','effectiveQuantity','shippedQuantity','remainingQuantity',...defaults.slice(13)];
+ if(previous.length===saved.order.length&&saved.order.every((id,index)=>id===previous[index]))return {...saved,order:defaults};
+ if(!saved.order.includes('deliveryProgress'))return value;
  const quantityColumns=['shippedQuantity','remainingQuantity'];
  const anchor=saved.order.includes('effectiveQuantity')?'effectiveQuantity':'deliveryProgress';
  const order=saved.order.flatMap(id=>{
@@ -60,7 +73,7 @@ export function migrateOrderQuantityColumns(value:unknown){
  return {order,visible};
 }
 
-const defaultColumnWidths:Record<string,number>={number:160,sourceBatchNo:116,category:96,orderType:96,supplier:160,purchaseDate:120,dueDate:120,sku:160,productImage:184,requirements:300,finalImage:176,effectiveQuantity:112,shippedQuantity:112,remainingQuantity:112,unit:100,material:112,style:128,silverPrice:100,stoneWeight:112,singleSilverWeight:112,totalSilverWeight:112,laborFee:100,versionFee:100,totalAmount:112,follower:132,notes:240,status:184};
+const defaultColumnWidths:Record<string,number>={number:160,sourceBatchNo:128,category:96,orderType:104,supplier:144,purchaseDate:120,dueDate:112,sku:160,productImage:184,requirements:300,finalImage:176,effectiveQuantity:102,shippedQuantity:102,remainingQuantity:102,unit:104,material:112,style:128,silverPrice:100,stoneWeight:112,singleSilverWeight:112,totalSilverWeight:112,laborFee:100,versionFee:100,sampleFee:100,totalAmount:112,follower:132,notes:240,status:184};
 const generalColumnWidth=128;
 const minUnfrozenSpace=112;
 
@@ -74,9 +87,29 @@ type CellEdit={orderId:string;column:string;value:string};
 type FillDrag={column:string;sourceIndex:number;targetIndex:number;pointerId:number;layout:string;value:string};
 type SelectionDrag={anchor:CellPoint;pointerId:number;focus:CellPoint};
 function bounds(first:number,second:number){return [Math.min(first,second),Math.max(first,second)] as const;}
+function firstDownload(order:Order){
+ return 'downloadedAt' in order&&typeof order.downloadedAt==='string'?order.downloadedAt:null;
+}
+function OrderAttention({order}:{order:Order}){
+ const urgent='urgent' in order&&order.urgent===true;
+ const pending='pendingChanges' in order?Number(order.pendingChanges):0;
+ if(!urgent&&!(pending>0))return null;
+ return <span className="order-number-flags">
+  {urgent&&<strong>加急</strong>}
+  {pending>0&&<Link to={{pathname:'/changes',search:'?'+new URLSearchParams({status:'待确认',order:order.id})}}
+   aria-label={`有待确认变更：${order.sku||order.purchaseNo||'本款'}，${pending} 条`} title={`查看本款 ${pending} 条待确认变更`}>
+   <span>{pending} 条</span><span>变更</span>待确认
+  </Link>}
+ </span>;
+}
+
 function cellText(order:Order,column:string){
  if(column==='sourceBatchNo')return order.sourceBatchNo??'';
- const values:Record<string,unknown>={number:order.purchaseNo??'',category:order.category||categoryFromContractType(order.contractType),orderType:order.orderType,supplier:order.supplierName,purchaseDate:order.purchaseDate,dueDate:order.dueDate,sku:order.sku,productImage:order.productImageUrl,requirements:order.requirements,finalImage:order.finalConfirmImageUrl,effectiveQuantity:order.effectiveQuantity,shippedQuantity:order.shippedQuantity,remainingQuantity:order.remainingQuantity,unit:order.unit,material:order.material,style:order.style,silverPrice:order.silverPrice,stoneWeight:order.stoneWeight,singleSilverWeight:order.singleSilverWeight,totalSilverWeight:order.totalSilverWeight,laborFee:order.laborFee,versionFee:order.versionFee,totalAmount:order.totalAmount,follower:order.follower,notes:order.notes,status:orderStatus(order)};
+ if(column==='downloadedAt'){
+  const stamp=firstDownload(order);
+  return order.status==='review'?'—':stamp?formatDateTime(stamp):'未下载';
+ }
+ const values:Record<string,unknown>={number:order.purchaseNo??'',category:order.category||categoryFromContractType(order.contractType),orderType:order.orderType,supplier:order.supplierName,purchaseDate:order.purchaseDate,dueDate:order.dueDate,sku:order.sku,productImage:order.productImageUrl,requirements:order.requirements,finalImage:order.finalConfirmImageUrl,effectiveQuantity:order.effectiveQuantity,shippedQuantity:order.shippedQuantity,remainingQuantity:order.remainingQuantity,unit:order.unit,material:order.material,style:order.style,silverPrice:order.silverPrice,stoneWeight:order.stoneWeight,singleSilverWeight:order.singleSilverWeight,totalSilverWeight:order.totalSilverWeight,laborFee:order.laborFee,versionFee:order.versionFee,sampleFee:order.sampleFee,totalAmount:order.totalAmount,follower:order.follower,notes:order.notes,status:orderStatus(order)};
  const value=values[column];
  return value===null||value===undefined?'':String(value);
 }
@@ -106,7 +139,7 @@ function pastePatch(column:string,raw:string):Record<string,unknown>|null{
  if(column==='unit'){if(!value||value.length>40)throw new Error('采购单位不能为空且不超过 40 个字符');return{unit:value};}
  if(column==='material'||column==='style'){if(value.length>200)throw new Error('内容不能超过 200 个字符');return{[column]:value};}
  if(column==='requirements'){if(raw.length>10000)throw new Error('生产要求不能超过 10000 个字符');return{requirements:raw};}
- if(['silverPrice','stoneWeight','singleSilverWeight','laborFee','versionFee'].includes(column)){if(value&&!/^\d+(?:\.\d{1,6})?$/.test(value))throw new Error('数值须为不小于 0 的数字');return{[column]:value};}
+ if(['silverPrice','stoneWeight','singleSilverWeight','laborFee','versionFee','sampleFee'].includes(column)){if(value&&!/^\d+(?:\.\d{1,6})?$/.test(value))throw new Error('数值须为不小于 0 的数字');return{[column]:value};}
  if(column==='follower'){if(value.length>100)throw new Error('跟单员不能超过 100 个字符');return{follower:value};}
  if(column==='notes'){if(raw.length>5000)throw new Error('供应商备注不能超过 5000 个字符');return{notes:raw};}
  if(column==='dueDate'){if(value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error('最晚交期须为 YYYY-MM-DD');return{dueDate:value};}
@@ -114,7 +147,7 @@ function pastePatch(column:string,raw:string):Record<string,unknown>|null{
 }
 
 const COMPACT_COLUMN_IDS=['category','orderType','supplier','purchaseDate','dueDate','sku','effectiveQuantity','shippedQuantity','remainingQuantity','status'];
-const EDITABLE_COLUMN_IDS=['number','category','orderType','sku','effectiveQuantity','unit','material','style','requirements','silverPrice','stoneWeight','singleSilverWeight','laborFee','versionFee','follower','notes','dueDate'];
+const EDITABLE_COLUMN_IDS=['number','category','orderType','sku','effectiveQuantity','unit','material','style','requirements','silverPrice','stoneWeight','singleSilverWeight','laborFee','versionFee','sampleFee','follower','notes','dueDate'];
 
 export function orderColumnAccess(column:string,canEdit:boolean){
  return canEdit&&EDITABLE_COLUMN_IDS.includes(column)?'editable':'readonly';
@@ -125,7 +158,7 @@ const orderName=(order:Order)=>order.purchaseNo||order.sku||'采购单号待填�
 const isEditable=(order:Order,column:string)=>order.canManage!==false&&order.status==='review'&&EDITABLE_COLUMN_IDS.includes(column)&&(order.orderSource==='manual'||column==='number');
 const isFillable=(order:Order,column:string)=>isEditable(order,column);
 const canFillTarget=(_source:Order,target:Order,column:string)=>isFillable(target,column);
-const numberFillRule='采购单号只可向待核对订单填充，已下发订单不会修改';
+const numberFillRule='采购单号只可向待下发订单填充，已下发订单不会修改';
 
 function groupOrderRows(orders:Order[],groupByBatch:boolean){
  const batches=new Map<string,Order[]>(),groups:Order[][]=[];
@@ -139,11 +172,13 @@ function groupOrderRows(orders:Order[],groupByBatch:boolean){
  return groups;
 }
 
-export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchExpansion,onCollapseBatch,compact=false,columnOrder,visibleColumnIds,columnWidths={},onColumnWidthChange,onColumnWidthReset,selectedIds=[],onToggleSelected,onToggleVisible,page=1,pageSize=20,rowHeights={},defaultRowHeight=ORDER_DEFAULT_ROW_HEIGHT,onRowHeightChange,scrollMode='page',horizontalScrollbarPosition='top',renderHeaderMenu,canPaste=false,isSupplier=false,onDataChanged,replyMode=false}:{orders:Order[];queryKey?:string;groupByBatch?:boolean;batchExpansion?:{expanded:ReadonlySet<string>;onChange:(batchNo:string,expanded:boolean)=>void};onCollapseBatch?:(ids:string[])=>void;compact?:boolean;columnOrder?:string[];visibleColumnIds?:string[];columnWidths?:Record<string,number>;onColumnWidthChange?:(column:string,width:number)=>void;onColumnWidthReset?:(column:string)=>void;selectedIds?:string[];onToggleSelected?:(id:string)=>void;onToggleVisible?:(checked:boolean,ids:string[])=>void;page?:number;pageSize?:number;rowHeights?:Record<string,number>;defaultRowHeight?:number;onRowHeightChange?:(id:string,height?:number)=>void;scrollMode?:OrderScrollMode;horizontalScrollbarPosition?:OrderHorizontalScrollbarPosition;renderHeaderMenu?:(column:ListColumnDefinition)=>ReactNode;canPaste?:boolean;isSupplier?:boolean;onDataChanged?:()=>void;replyMode?:boolean}){
+export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchExpansion,compact=false,columnOrder,visibleColumnIds,columnWidths={},onColumnWidthChange,onColumnWidthReset,selectedIds=[],onToggleSelected,onToggleVisible,page=1,pageSize=20,rowHeights={},defaultRowHeight=ORDER_DEFAULT_ROW_HEIGHT,onRowHeightChange,scrollMode='page',horizontalScrollbarPosition='top',renderHeaderMenu,canPaste=false,isSupplier=false,onDataChanged,replyMode=false}:{orders:Order[];queryKey?:string;groupByBatch?:boolean;batchExpansion?:{expanded:ReadonlySet<string>;onChange:(batchNo:string,expanded:boolean)=>void};compact?:boolean;columnOrder?:string[];visibleColumnIds?:string[];columnWidths?:Record<string,number>;onColumnWidthChange?:(column:string,width:number)=>void;onColumnWidthReset?:(column:string)=>void;selectedIds?:string[];onToggleSelected?:(id:string)=>void;onToggleVisible?:(checked:boolean,ids:string[])=>void;page?:number;pageSize?:number;rowHeights?:Record<string,number>;defaultRowHeight?:number;onRowHeightChange?:(id:string,height?:number)=>void;scrollMode?:OrderScrollMode;horizontalScrollbarPosition?:OrderHorizontalScrollbarPosition;renderHeaderMenu?:(column:ListColumnDefinition)=>ReactNode;canPaste?:boolean;isSupplier?:boolean;onDataChanged?:()=>void;replyMode?:boolean}){
  const openMenu=useWorkbenchMenu();
  const [heightPreview,setHeightPreview]=useState<{id:string;height:number}|null>(null);
  const [widthPreview,setWidthPreview]=useState<{id:string;width:number}|null>(null);
  const [viewportWidth,setViewportWidth]=useState(0);
+ const [taskTarget,setTaskTarget]=useState<{order:Order;task:OrderTask}|null>(null);
+ const [publishUrgent,setPublishUrgent]=useState(false);
  const [publishTarget,setPublishTarget]=useState<(Order&OrderWorkflow)|null>(null);
  const [publishNumber,setPublishNumber]=useState('');
  const [publishSaving,setPublishSaving]=useState(false);
@@ -157,12 +192,27 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   return (expanded?group:group.slice(0,1)).map((order,childIndex)=>({order,group,index,childIndex,expanded}));
  }),[groups,expandedBatches]);
  const orders=useMemo(()=>visibleRows.map(row=>row.order),[visibleRows]);
+ const pageOrders=useMemo(()=>groups.flat(),[groups]);
  const rowIndexes=useMemo(()=>new Map(orders.map((order,index)=>[order.id,index])),[orders]);
  const hasChildren=groups.some(group=>group.length>1);
+ const batchTones=useMemo(()=>{
+  const tones=new Map<string,number>();
+  let next=0;
+  for(const group of groups){
+   const batch=group[0]?.sourceBatchNo;
+   if(batch&&group.length>1&&!tones.has(batch)){
+    tones.set(batch,next%4);
+    next+=1;
+   }
+  }
+  return tones;
+ },[groups]);
+ const [hoveredBatchNo,setHoveredBatchNo]=useState<string|null>(null);
  const headerCheckbox=useRef<HTMLInputElement>(null);
  const selected=new Set(selectedIds);
- const pageSelected=orders.filter(order=>selected.has(order.id)).length;
- const allPageSelected=orders.length>0&&pageSelected===orders.length;
+ const dragCheckbox=useOrderCheckboxDrag(visibleRows,selected,onToggleVisible,clearGridSelection);
+ const pageSelected=pageOrders.filter(order=>selected.has(order.id)).length;
+ const allPageSelected=pageOrders.length>0&&pageSelected===pageOrders.length;
  useEffect(()=>{if(headerCheckbox.current)headerCheckbox.current.indeterminate=pageSelected>0&&!allPageSelected;},[pageSelected,allPageSelected]);
  const headRef=useRef<HTMLTableSectionElement>(null);
  useOrderPageTableHeader(headRef,!compact&&scrollMode==='page');
@@ -170,6 +220,8 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  const selectedColumn=cellRange?.wholeColumn?cellRange.anchor.column:null;
  const [activeCell,setActiveCell]=useState<CellPoint|null>(null);
  const [cellEdit,setCellEdit]=useState<CellEdit|null>(null);
+ const [reading,setReading]=useState<CellPoint|null>(null);
+ const readingOrder=reading?orders.find(order=>order.id===reading.row):undefined;
  const [cellSaving,setCellSaving]=useState(false);
  const cellSavingRef=useRef(false);
  const [cellNotice,setCellNotice]=useState('');
@@ -182,13 +234,33 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  const scrollRef=useRef<HTMLDivElement>(null);
  const windowRows=!compact&&orders.length>100;
  const multilineEditRow=cellEdit&&(cellEdit.column==='requirements'||cellEdit.column==='notes')?cellEdit.orderId:null;
- const getRowHeight=(order:Order)=>heightPreview?.id===order.id?heightPreview.height:rowHeights[order.id]??defaultRowHeight;
- const windowHeights=useMemo(()=>orders.map(order=>{
-  const height=heightPreview?.id===order.id?heightPreview.height:rowHeights[order.id]??defaultRowHeight;
+ const {display:{rowHeight:preferredHeight}}=useWorkbenchDisplay();
+ const chosenOrder=compact?COMPACT_COLUMN_IDS:(columnOrder??ORDER_TABLE_COLUMNS.map(column=>column.id));
+ const chosenVisible=compact?COMPACT_COLUMN_IDS:(visibleColumnIds??chosenOrder);
+ const showProductImage=chosenVisible.includes('productImage')&&chosenOrder.includes('productImage');
+ const showFinalImage=chosenVisible.includes('finalImage')&&chosenOrder.includes('finalImage');
+ const baseHeights=useMemo(()=>orders.map(order=>{
+  if(heightPreview?.id===order.id)return heightPreview.height;
+  if(rowHeights[order.id]!==undefined)return rowHeights[order.id]!;
+  if(compact)return defaultRowHeight;
+  if(preferredHeight!=='auto')return preferredHeight;
+  const needsSpace=(showProductImage&&order.productImageUrl)||(showFinalImage&&order.finalConfirmImageUrl)||order.sourceConflict||order.replyKind||Number(order.pendingCount)>0;
+  return needsSpace||viewportWidth<740?defaultRowHeight:ORDER_MIN_ROW_HEIGHT;
+ }),[orders,heightPreview,rowHeights,compact,defaultRowHeight,preferredHeight,viewportWidth,showProductImage,showFinalImage]);
+ const windowHeights=useMemo(()=>orders.map((order,index)=>{
+  const height=baseHeights[index]!;
   if(multilineEditRow===order.id)return Math.max(height,168);
   return windowRows&&order.sourceConflict&&(order.replyKind||Number(order.pendingCount)>0)?Math.max(height,72):height;
- }),[orders,heightPreview,rowHeights,defaultRowHeight,multilineEditRow,windowRows]);
+ }),[orders,baseHeights,multilineEditRow,windowRows]);
  const rowWindow=useOrderVisibleRows(windowHeights,windowRows,scrollMode,scrollRef);
+ const keyboardMove=useRef<CellPoint|null>(null);
+ useLayoutEffect(()=>{
+  const next=keyboardMove.current;
+  if(!next||next!==activeCell)return;
+  keyboardMove.current=null;
+  focusCell(next);
+  rowWindow.syncViewport.current?.();
+ },[activeCell,rowWindow.syncViewport]);
  useLayoutEffect(()=>{
   const anchor=batchAnchor.current;batchAnchor.current=null;
   if(!anchor?.button.isConnected)return;
@@ -206,8 +278,6 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  activeFillValue.current=(order,column)=>cellEdit?.orderId===order.id&&cellEdit.column===column?cellEdit.value:cellText(order,column);
  ordersRef.current=orders;
  const byId=new Map(ORDER_TABLE_COLUMNS.map(column=>[column.id,column]));
- const chosenOrder=compact?COMPACT_COLUMN_IDS:(columnOrder??ORDER_TABLE_COLUMNS.map(column=>column.id));
- const chosenVisible=compact?COMPACT_COLUMN_IDS:(visibleColumnIds??chosenOrder);
  const displayColumns=chosenOrder.filter(id=>chosenVisible.includes(id)).map(id=>byId.get(id)).filter((column):column is ListColumnDefinition=>Boolean(column));
  const cellColumns=['number',...(!compact?['sourceBatchNo']:[]),...displayColumns.map(column=>column.id)];
  const sized=!compact&&Boolean(onColumnWidthChange);
@@ -235,7 +305,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   const [top,bottom]=bounds(rowA,rowB),[left,right]=bounds(columnA,columnB);
   return rowIndex>=top&&rowIndex<=bottom&&columnIndex>=left&&columnIndex<=right;
  };
- useEffect(()=>{setActiveCell(null);setCellRange(null);setCellEdit(null);setCellNotice('');setPasteBatch(null);},[queryKey]);
+ useEffect(()=>{setActiveCell(null);setCellRange(null);setCellEdit(null);setReading(null);setCellNotice('');setPasteBatch(null);},[queryKey]);
  useEffect(()=>{if(activeCell&&(!orders.some(order=>order.id===activeCell.row)||!cellColumns.includes(activeCell.column))){setActiveCell(null);setCellRange(null);}},[orders,cellColumns,activeCell]);
  useEffect(()=>{if(selectedColumn&&!cellColumns.includes(selectedColumn))setCellRange(null);},[cellColumns,selectedColumn]);
  useEffect(()=>{if(fillDrag.current&&fillDrag.current.layout!==layout){fillDrag.current=null;setFillPreview(null);setCellNotice('订单列表已变化，已取消下拉填充。');}},[layout]);
@@ -291,7 +361,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   };
   const cancelFill=()=>{if(fillDrag.current)setCellNotice('已取消填充');cancel();};
   const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&(fillDrag.current||selecting.current)){event.preventDefault();event.stopPropagation();cancelFill();}};
-  const clearOutside=(event:PointerEvent)=>{if(event.target instanceof Element&&!event.target.closest('.order-column-help')&&!scrollRef.current?.contains(event.target)){suppressCellClick.current=false;setActiveCell(null);setCellRange(null);}};
+  const clearOutside=(event:PointerEvent)=>{if(event.target instanceof Element&&!event.target.closest('.order-column-help,.workbench-context-menu,dialog[open]')&&!scrollRef.current?.contains(event.target)){suppressCellClick.current=false;setActiveCell(null);setCellRange(null);}};
   document.addEventListener('pointerdown',clearOutside,true);document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',finish);document.addEventListener('pointercancel',cancelFill);document.addEventListener('keydown',escape,true);window.addEventListener('blur',cancelFill);
   return()=>{if(frame)cancelAnimationFrame(frame);document.removeEventListener('pointerdown',clearOutside,true);document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',finish);document.removeEventListener('pointercancel',cancelFill);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',cancelFill);};
  },[]);
@@ -325,6 +395,12 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  const onTableKeyDown=(event:ReactKeyboardEvent<HTMLTableElement>)=>{
   if(event.key==='Escape'&&selectedColumn){setCellRange(null);return;}
   if(compact||!activeCell||event.defaultPrevented||event.nativeEvent.isComposing||event.nativeEvent.keyCode===229||!(event.target instanceof HTMLElement)||!event.target.matches('td[data-grid-cell], .cell-edit-trigger'))return;
+  if(!cellEdit&&event.key==='Enter'&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&(activeCell.column==='requirements'||activeCell.column==='notes')){
+   const row=orders.find(order=>order.id===activeCell.row);
+   if(row&&cellText(row,activeCell.column)&&(event.altKey||!canPaste||!isEditable(row,activeCell.column))){
+    event.preventDefault();event.stopPropagation();setReading(activeCell);return;
+   }
+  }
   if(canPaste&&!cellEdit&&!event.altKey&&!event.shiftKey&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='d'){
    event.preventDefault();event.stopPropagation();
    const rowA=orders.findIndex(order=>order.id===(cellRange?.anchor.row??activeCell.row)),rowB=orders.findIndex(order=>order.id===(cellRange?.focus.row??activeCell.row)),columnA=cellColumns.indexOf(cellRange?.anchor.column??activeCell.column),columnB=cellColumns.indexOf(cellRange?.focus.column??activeCell.column);
@@ -348,12 +424,18 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    }
    return;
   }
-  if(event.ctrlKey||event.metaKey||event.altKey||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;
+  const edge=event.key==='Home'||event.key==='End';
+  if(event.altKey||(!edge&&(event.ctrlKey||event.metaKey||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))))return;
   const row=orders.findIndex(order=>order.id===activeCell.row),column=cellColumns.indexOf(activeCell.column);
-  const nextRow=Math.max(0,Math.min(orders.length-1,row+(event.key==='ArrowUp'?-1:event.key==='ArrowDown'?1:0))),nextColumn=Math.max(0,Math.min(cellColumns.length-1,column+(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0)));
+  const nextRow=edge&&(event.ctrlKey||event.metaKey)?(event.key==='Home'?0:orders.length-1):Math.max(0,Math.min(orders.length-1,row+(event.key==='ArrowUp'?-1:event.key==='ArrowDown'?1:0)));
+  const nextColumn=edge?(event.key==='Home'?0:cellColumns.length-1):Math.max(0,Math.min(cellColumns.length-1,column+(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0)));
+  if(edge){
+   event.preventDefault();
+   if(event.key==='Home'&&scrollRef.current)scrollRef.current.scrollLeft=0;
+  }
   if(nextRow===row&&nextColumn===column)return;
   event.preventDefault();event.stopPropagation();const next=pointAt(orders[nextRow]!.id,cellColumns[nextColumn]!);setActiveCell(next);setCellRange(current=>event.shiftKey&&current?{anchor:current.anchor,focus:next}:{anchor:next,focus:next});
-  const table=event.currentTarget;setTimeout(()=>focusCell(next,table),0);
+  keyboardMove.current=next;
  };
  const onTableCopy=(event:ClipboardEvent<HTMLTableElement>)=>{
   if(compact||!cellRange||(!activeCell&&!selectedColumn))return;
@@ -451,16 +533,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   if(!cell)return;
   cell.focus({preventScroll:true});
   const scroll=scrollRef.current;if(!scroll)return;
-  const rect=cell.getBoundingClientRect(),viewport=scroll.getBoundingClientRect();
-  const left=table?.querySelector(`tbody ${unpinNumber?'.order-index-col':'.order-number-col'}`)?.getBoundingClientRect().right??viewport.left;
-  const right=viewport.right;
-  if(unpinNumber||!cell.classList.contains('order-number-col')){
-   if(rect.left<left)scroll.scrollLeft+=rect.left-left;
-   else if(rect.right>right)scroll.scrollLeft+=rect.right-right;
-  }
-  const headerBottom=scrollMode==='list'?headRef.current?.getBoundingClientRect().bottom??viewport.top:Math.max(0,document.querySelector('.topbar')?.getBoundingClientRect().bottom??0);
-  const viewportBottom=scrollMode==='list'?viewport.top+scroll.clientHeight:window.innerHeight;
-  if(rect.top<headerBottom||rect.bottom>viewportBottom)cell.scrollIntoView({block:'center',inline:'nearest'});
+  revealWorkbenchCell(cell,scroll);
  }
  function beginCellEdit(row:Order,column:string,value=cellText(row,column)){
   if(compact||!canPaste||cellSavingRef.current||pasteSaving||!isEditable(row,column))return;
@@ -536,23 +609,27 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   const complete=o.status==='published'&&isQtyZero(o.remainingQuantity);
   const unit=o.unit||'件';
   switch(id){
-   case 'number':return o.purchaseNo||<span className="muted">待填写</span>;
+   case 'number':return o.purchaseNo?<OrderNumberText value={o.purchaseNo}/>:<span className="muted">待填写</span>;
+   case 'downloadedAt':{
+    const stamp=firstDownload(o);
+    return o.status==='published'&&stamp?<BusinessTime value={stamp}/>:cellText(o,id);
+   }
    case 'category':return category?<SelectTag value={category}/>:null;
    case 'orderType':{
     if(o.orderType?.trim())return <SelectTag value={o.orderType}/>;
-    if(o.pendingOrderType)return <span className="order-type-pending"><SelectTag value={o.pendingOrderType}/><span title="尚达 PCM 来源值。筛选、排序和导出使用已采纳的订单类型。">待采纳</span></span>;
+    if(o.pendingOrderType)return <span className="order-type-pending"><SelectTag value={o.pendingOrderType}/><span title="尚达 PCM 当前来源值。筛选、排序和导出使用当前来源订单类型。">待采用</span></span>;
     return null;
    }
    case 'supplier':return o.supplierName?<span className="wb-text-clamp">{o.supplierName}</span>:null;
-   case 'purchaseDate':return o.purchaseDate||'待下发';
-   case 'dueDate':return o.dueDate?<span className={overdue?'late':''}>{o.dueDate}{overdue?' · 逾期':''}</span>:null;
+   case 'purchaseDate':return o.purchaseDate||(o.status==='review'?'待下发':'未记录');
+   case 'dueDate':return (o.dueDate||o.promisedShipDate)?<div>{o.dueDate&&<span className={overdue?'late':''}>{o.dueDate}{overdue?` · 逾期${o.overdueDays?`${o.overdueDays}天`:''}`:''}</span>}{o.promisedShipDate&&<small className="table-sub" style={{display:'block',color:o.deliveryAlert==='promised_late'?'var(--warning)':undefined}}>预计 {o.promisedShipDate}</small>}</div>:null;
    case 'sku':return o.sku?<strong className="wb-text-clamp">{o.sku}</strong>:null;
    case 'productImage':return <OrderImageCell url={o.productImageUrl} status={o.productImageStatus} alt={`${o.sku||o.purchaseNo||o.number}产品图片`}/>;
    case 'requirements':return <span className="wb-text-clamp">{o.requirements||'未填写'}</span>;
    case 'finalImage':return <OrderImageCell url={o.finalConfirmImageUrl} status={o.finalConfirmImageStatus} alt={`${o.sku||o.purchaseNo||o.number}最终确认图片`}/>;
    case 'effectiveQuantity':return <b>{qty(o.effectiveQuantity)}</b>;
-   case 'shippedQuantity':return qty(o.shippedQuantity);
-   case 'remainingQuantity':return qty(o.remainingQuantity);
+   case 'shippedQuantity':return <span className="qty-cell-stack"><span>{qty(o.shippedQuantity)}</span>{isQtyPositive(o.overShippedQuantity)&&<small className="over-ship-flag">超发 +{qty(o.overShippedQuantity)}</small>}</span>;
+   case 'remainingQuantity':return <span className="qty-cell-stack"><span>{qty(o.remainingQuantity)}</span>{o.shortClosedAt&&<small className="short-close-flag">短缺结单 -{qty(o.shortClosedQuantity)}</small>}</span>;
    case 'unit':return <SelectTag value={unit}/>;
    case 'material':return o.material?<SelectTag value={o.material}/>:null;
    case 'style':return o.style?<SelectTag value={o.style}/>:null;
@@ -562,10 +639,11 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    case 'totalSilverWeight':return o.totalSilverWeight||'';
    case 'laborFee':return o.laborFee||'';
    case 'versionFee':return o.versionFee||'';
+   case 'sampleFee':return o.sampleFee||'';
    case 'totalAmount':return o.totalAmount?<b>{o.totalAmount}</b>:null;
    case 'follower':return <PersonBadge name={o.follower} avatarUrl={o.followerAvatarUrl} size="xs" fallback=""/>;
    case 'notes':return o.notes?<span className="wb-text-clamp">{o.notes}</span>:null;
-   case 'status':return <><Badge tone={paused?'danger':o.status==='review'||o.productionState!=='normal'||o.remainingQuantity===null?'amber':complete?'green':'neutral'}>{orderStatus(o)}</Badge>{o.sourceConflict&&<small className="source-flag">来源新版本待核对</small>}{replyMode&&o.replyKind?<small className="source-flag">{o.replyKind}</small>:Number(o.pendingCount)>0&&<small className="source-flag">有待回复协商</small>}</>;
+   case 'status':return <><Badge tone={paused?'danger':o.status==='review'||o.productionState!=='normal'||o.remainingQuantity===null?'amber':complete?'green':'neutral'}>{orderStatus(o)}</Badge>{o.sourceConflict&&<small className="source-flag">来源新版本待核对</small>}{Number(o.pendingExceptionCount)>0&&<small className="source-flag">超发/短缺待审批</small>}{replyMode&&o.replyKind?<small className="source-flag">{o.replyKind}</small>:Number(o.pendingCount)>0&&<small className="source-flag">有待回复协商</small>}</>;
    default:return null;
   }
  }
@@ -596,7 +674,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    }};
    if(CHOICE_COLUMNS.includes(id))return <SelectField key={`${o.id}:${id}`} label={`编辑${columnLabel(id)}`} hideLabel autoOpen value={cellEdit.value} unavailable={cellSaving?'正在保存':undefined} options={(id==='category'?['银','非银','金货','易发配件']:['大货','样品']).map(value=>({value,label:value}))} onChange={value=>{const edit={...cellEdit,value};setCellEdit(edit);void accept(edit);}} onDismiss={()=>{if(!cellSavingRef.current)setCellEdit(null);}}/>;
    if(id==='requirements'||id==='notes')return <textarea {...common} value={cellEdit.value} maxLength={id==='notes'?5000:10000} onChange={event=>setCellEdit(current=>current?{...current,value:event.target.value}:current)}/>;
-   return <input {...common} type={id==='dueDate'?'date':id==='effectiveQuantity'||['silverPrice','stoneWeight','singleSilverWeight','laborFee','versionFee'].includes(id)?'number':'text'} min={id==='effectiveQuantity'?'0.0001':undefined} step={id==='effectiveQuantity'?'0.0001':'any'} maxLength={id==='sku'?200:id==='unit'?40:id==='follower'?100:undefined} value={cellEdit.value} onChange={event=>setCellEdit(current=>current?{...current,value:event.target.value}:current)}/>;
+   return <input {...common} type={id==='dueDate'?'date':id==='effectiveQuantity'||['silverPrice','stoneWeight','singleSilverWeight','laborFee','versionFee','sampleFee'].includes(id)?'number':'text'} min={id==='effectiveQuantity'?'0.0001':undefined} step={id==='effectiveQuantity'?'0.0001':'any'} maxLength={id==='sku'?200:id==='unit'?40:id==='follower'?100:undefined} value={cellEdit.value} onChange={event=>setCellEdit(current=>current?{...current,value:event.target.value}:current)}/>;
   }
   if(!editable)return renderCell(id,o);
   const choice=CHOICE_COLUMNS.includes(id);
@@ -629,8 +707,15 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    'data-focus-row':activeCell?.row===order.id||undefined,'data-focus-column':activeCell?.column===column||undefined,
    'data-active-cell':activeCell?.row===order.id&&activeCell.column===column||undefined,'data-fill-state':fillState(order.id,column),tabIndex:0,
    onPointerDown:(event:ReactPointerEvent<HTMLTableCellElement>)=>startCell(event,order.id,column),
-   onFocus:()=>{setActiveCell(point);setCellRange(current=>!current?.wholeColumn&&current?.focus.row===point.row&&current.focus.column===point.column?current:{anchor:point,focus:point});},
-   onDoubleClick:(event:React.MouseEvent<HTMLTableCellElement>)=>{if(event.target instanceof Element&&!event.target.closest('button,input,select,textarea,a'))beginCellEdit(order,column);},
+   onFocus:()=>{
+    setActiveCell(current=>current?.row===point.row&&current.column===point.column?current:point);
+    setCellRange(current=>!current?.wholeColumn&&current?.focus.row===point.row&&current.focus.column===point.column?current:{anchor:point,focus:point});
+   },
+   onDoubleClick:(event:React.MouseEvent<HTMLTableCellElement>)=>{
+    if(!(event.target instanceof Element)||event.target.closest('button,input,select,textarea,a'))return;
+    if((column==='requirements'||column==='notes')&&cellText(order,column)&&(!canPaste||!isEditable(order,column)))setReading(point);
+    else beginCellEdit(order,column);
+   },
   };
  }
 
@@ -662,7 +747,6 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    if(cellEdit&&children.some(order=>order.id===cellEdit.orderId&&cellText(order,cellEdit.column)!==cellEdit.value)){
     setCellNotice('请先完成或取消子记录的编辑，再收起批次。');return;
    }
-   onCollapseBatch?.(children.map(order=>order.id));
   }
   setActiveCell(null);setCellRange(null);selecting.current=null;suppressCellClick.current=false;
   batchAnchor.current={button,top:button.getBoundingClientRect().top};
@@ -675,7 +759,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
   if(!trimmed){setPublishError('请先填写采购单号后再下发给供应商');return;}
   setPublishSaving(true);setPublishError('');
   try{
-   await api(`/orders/${publishTarget.id}/publish`,'POST',{purchaseNo:trimmed,expectedSourceSequence:publishTarget.sourceSequence});
+   await api(`/orders/${publishTarget.id}/publish`,'POST',{purchaseNo:trimmed,expectedSourceSequence:publishTarget.sourceSequence,urgent:publishUrgent});
    setPublishTarget(null);setPublishNumber('');
    invalidateResource('/orders');onDataChanged?.();
   }catch(error){
@@ -686,29 +770,38 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
  function rowMenuItems(o:Order&OrderWorkflow):WorkbenchMenuItem[]{
   const hasPending=Number(o.pendingCount)>0;
   const published=o.status==='published';
-  const href=`/orders/${o.id}`;
-  const items=[workbenchOrderLink(href)];
+  const items:WorkbenchMenuItem[]=[];
   if(compact)return items;
-  if(isSupplier){
-   const canShip=published&&isQtyPositive(o.remainingQuantity)&&o.productionState==='normal';
-   items.push(
-    {label:'登记发货',icon:<Truck size={16}/>,href:`${href}#order-shipments`,disabled:!canShip,hint:canShip?`剩余 ${qty(o.remainingQuantity)} ${o.unit||'件'}`:o.productionState!=='normal'?'当前生产状态暂不可登记发货':'订单已发齐或暂无待发数量'},
-    {label:'处理协商',icon:<MessageSquareMore size={16}/>,href:`${href}#supplier-replies`,disabled:!hasPending&&!replyMode,hint:hasPending?`有 ${o.pendingCount} 项待回复协商`:replyMode?undefined:'暂无待回复协商'},
-   );
+  if(isSupplier&&published&&isQtyPositive(o.remainingQuantity)&&o.productionState==='normal'){
+   items.push({label:'登记发货',icon:<Truck size={16}/>,href:'/shipment-workbench',hideInBatchRow:true,tone:'accent'});
   }
   if(!isSupplier&&o.canManage!==false){
-   if(canPaste&&o.sourceAdoption)items.push({label:'核对并采纳来源资料',icon:<ListChecks size={16}/>,href:`${href}#order-source-adoption`});
-   items.push({label:'下发订单',icon:<Send size={16}/>,disabled:!canPaste||o.status!=='review',hint:o.status==='review'?(canPaste?'确认并下发给供应商':'当前角色无权下发'):'订单已下发给供应商',run:()=>{setPublishTarget(o);setPublishNumber(o.purchaseNo??'');setPublishError('');}});
-   if(o.sourceConflict)items.push({label:'核对来源差异',icon:<AlertCircle size={16}/>,href:`${href}#order-source`,hint:'来源有新版本待核对'});
+   const canPublish=canPaste&&o.status==='review';
+   items.push({
+    label:'下发订单',
+    icon:<Send size={16}/>,
+    hideInBatchRow:true,
+    disabled:!canPublish,
+    tone:canPublish?'accent':'default',
+    badge:o.status==='review'?(canPaste?(o.purchaseNo?'可下发':'需填单号'):'无权限'):'已下发',
+    hint:o.status==='review'?(canPaste?(o.purchaseNo?'确认并下发给供应商':'下发前需填写采购单号'):'当前角色无权下发'):'订单已下发给供应商',
+    run:()=>{setPublishTarget(o);setPublishNumber(o.purchaseNo??'');setPublishUrgent(false);setPublishError('');},
+   });
+   if(canPaste&&o.orderSource!=='manual'&&(o.sourceConflict||o.sourceAdoption||o.status==='review'))items.push({
+    label:o.sourceAdoption?'采用来源资料':o.sourceConflict?'核对来源差异':'核对来源资料',icon:<ListChecks size={16}/>,hideInBatchRow:true,
+    tone:o.sourceConflict||o.sourceAdoption?'warning':'default',run:()=>setTaskTarget({order:o,task:'source'}),
+   });
   }
   items.push(
-   {label:'查看变更记录',icon:<FilePenLine size={16}/>,href:`${href}#order-changes`,hint:hasPending?`有 ${o.pendingCount} 项待回复协商`:undefined},
-   {label:'查看发货记录',icon:<Truck size={16}/>,href:`${href}#order-shipments`},
+   {label:'查看变更记录',icon:<FilePenLine size={16}/>,href:orderListLink(o.id,'/changes'),dividerBefore:true,tone:hasPending?'warning':'default',badge:hasPending?`${o.pendingCount} 项待办`:undefined,hint:hasPending?`有 ${o.pendingCount} 项待回复协商`:undefined},
+   {label:'查看发货记录',icon:<Truck size={16}/>,href:orderListLink(o.id,'/shipments'),badge:isQtyPositive(o.shippedQuantity)?`已发 ${qty(o.shippedQuantity)}`:undefined},
   );
   return items;
  }
 
- const pinnedRows=new Set([activeCell?.row,cellEdit?.orderId,heightPreview?.id]);
+ const {saved:origin}=useWorkbenchReturn();
+ const returningRow=useRestoreWorkbenchCell(scrollRef,!!queryKey&&viewportWidth>0&&!!origin&&rowIndexes.has(origin.row),rowWindow.syncViewport);
+ const pinnedRows=new Set([activeCell?.row,cellEdit?.orderId,heightPreview?.id,returningRow]);
  const renderedRows:ReactNode[]=[];
  let nextRenderedIndex=0;
  const rowSpacer=(from:number,to:number)=>{
@@ -723,28 +816,41 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
       const overdue=isOverdue(o);
       const paused=o.productionState==='pause_requested';
       const batchNo=o.sourceBatchNo,childCount=group.length-1,isParent=Boolean(batchNo&&childCount&&!childIndex);
+      const isMultiBatch=Boolean(groupByBatch&&!compact&&batchNo&&group.length>1);
+      const batchTone=isMultiBatch?batchTones.get(batchNo!):undefined;
+      const batchRole=isMultiBatch?(!expanded?'collapsed':childIndex===0?'parent':'child'):(groupByBatch&&!compact?'single':undefined);
+      const batchPos=isMultiBatch&&expanded?(childIndex===0?'first':childIndex===group.length-1?'last':'middle'):undefined;
+      const isBatchEnd=Boolean(groupByBatch&&!compact&&(!expanded||childIndex===group.length-1)&&visibleIndex<visibleRows.length-1);
+      const isBatchHovered=Boolean(isMultiBatch&&hoveredBatchNo===batchNo);
+      const groupSelectedCount=group.filter(order=>selected.has(order.id)).length;
+      const groupFullySelected=groupSelectedCount===group.length;
       const rowNumber=(page-1)*pageSize+index+1;
-      const rowHeight=getRowHeight(o);
+       const rowHeight=baseHeights[visibleIndex]!;
       const displayRowHeight=windowHeights[visibleIndex]!;
       const textLines=orderRowTextLineCount(displayRowHeight);
       const menuLabel=[o.purchaseNo?.trim()||'采购单号待填写',o.sku?.trim()||'SKU 未填写',o.replyKind].filter(Boolean).join(' · ');
-      renderedRows.push(<tr key={o.id} aria-rowindex={windowRows?visibleIndex+2:undefined} {...workbenchRowMenu(openMenu,menuLabel,()=>rowMenuItems(o))} style={{'--order-row-height':`${displayRowHeight}px`,'--order-text-lines':textLines} as CSSProperties} data-row-checked={!compact&&selected.has(o.id)||undefined} data-row-focused={!compact&&activeCell?.row===o.id||undefined} className={'order-row'+(paused?' row-urgent':overdue?' row-overdue':'')}>
-       {!compact&&<td className="order-select-col col-sticky-select"><input type="checkbox" aria-label={`选择采购订单 ${o.purchaseNo||'采购单号待填写'}`} checked={selected.has(o.id)} onChange={()=>{clearGridSelection();onToggleSelected?.(o.id);}}/></td>}
+      renderedRows.push(<tr key={o.id} aria-rowindex={windowRows?visibleIndex+2:undefined} {...workbenchRowMenu(openMenu,menuLabel,()=>rowMenuItems(o))} style={{'--order-row-height':`${displayRowHeight}px`,'--order-text-lines':textLines} as CSSProperties} data-row-checked={!compact&&selected.has(o.id)||undefined} data-row-focused={!compact&&activeCell?.row===o.id||undefined} data-batch-tone={batchTone!==undefined?String(batchTone):undefined} data-batch-role={batchRole} data-batch-pos={batchPos} data-batch-end={isBatchEnd?'true':undefined} data-batch-hover={isBatchHovered?'true':undefined} onMouseEnter={groupByBatch&&!compact?()=>setHoveredBatchNo(current=>{const next=isMultiBatch?batchNo!:null;return current===next?current:next;}):undefined} className={'order-row'+(paused?' row-urgent':overdue?' row-overdue':'')}>
+       {!compact&&<td {...dragCheckbox(visibleIndex)} className="order-select-col col-sticky-select"><input type="checkbox" aria-label={isParent?`选择采购批次 ${batchNo}（${group.length} 笔订单）`:`选择采购订单 ${o.purchaseNo||'采购单号待填写'}`} checked={isParent?groupFullySelected:selected.has(o.id)} ref={isParent?input=>{if(input)input.indeterminate=groupSelectedCount>0&&!groupFullySelected;}:undefined} onChange={()=>{clearGridSelection();if(isParent)onToggleVisible?.(!groupFullySelected,group.map(order=>order.id));else onToggleSelected?.(o.id);}}/></td>}
        {!compact&&<td className="order-index-col"><span className="order-hierarchy-index">
-        {isParent&&batchNo&&<button type="button" className="order-batch-toggle" aria-expanded={expanded} aria-label={`${expanded?'收起':'展开'}采购批次 ${batchNo}（${childCount} 条子记录）`} title={`${expanded?'收起':'展开'} ${childCount} 条子记录`} onClick={event=>toggleBatch(batchNo,group,expanded,event.currentTarget)}>{expanded?<CaretDown size={14}/>:<CaretRight size={14}/>}</button>}
+        {isParent&&batchNo&&<button type="button" className="order-batch-toggle" aria-expanded={expanded} aria-label={`${expanded?'收起':'展开'}采购批次 ${batchNo}（${childCount} 条子记录）`} title={`${expanded?'收起':'展开'} ${childCount} 条子记录`} onClick={event=>toggleBatch(batchNo,group,expanded,event.currentTarget)}><ChevronRight size={14} strokeWidth={2} aria-hidden="true"/></button>}
         {childIndex>0&&<><span className="order-child-branch" aria-hidden="true"/><span className="visually-hidden">子记录 </span></>}
-        <WorkbenchRowMenuButton open={openMenu} label={menuLabel} items={rowMenuItems(o)}>{childIndex?`${rowNumber}.${childIndex}`:rowNumber}</WorkbenchRowMenuButton>
+        <WorkbenchRowMenuButton open={openMenu} label={menuLabel} items={()=>rowMenuItems(o)}>{childIndex?`${rowNumber}.${childIndex}`:rowNumber}</WorkbenchRowMenuButton>
        </span>{onRowHeightChange&&<OrderGridResizeHandle axis="row" label={`调整${orderName(o)}行高`} size={rowHeight} min={ORDER_MIN_ROW_HEIGHT} max={ORDER_MAX_ROW_HEIGHT} step={8} largeStep={32} onPreview={height=>setHeightPreview(height===undefined?null:{id:o.id,height})} onCommit={height=>onRowHeightChange(o.id,height)} onReset={()=>onRowHeightChange(o.id,undefined)}/>}</td>}
        <td {...cellProps(o,'number')} className={(compact?'col-sticky-left':'col-sticky-left order-number-col')+' cell-nowrap'}>
-        {gridCellContent('number',o)}{!compact&&fillHandle(o,'number')}
+        {gridCellContent('number',o)}
+        {!compact&&viewportWidth>0&&viewportWidth<800&&chosenVisible.includes('sku')&&o.sku&&<span className="order-mobile-identity" data-sku={o.sku} aria-hidden="true"/>}
+        <OrderAttention order={o}/>
+        {!compact&&fillHandle(o,'number')}
        </td>
-       {!compact&&<td {...cellProps(o,'sourceBatchNo')} className="cell-nowrap">{batchNo&&<span>{batchNo}</span>}{isParent&&<span className="order-batch-child-count" title={`当前条件下 ${group.length} 笔订单`}>{group.length} 笔</span>}</td>}
+       {!compact&&<td {...cellProps(o,'sourceBatchNo')} className="cell-nowrap">{batchNo?(isParent?<span className="order-batch-pill"><span className="order-batch-code">{batchNo}</span><span className="order-batch-child-count" title={`当前条件下 ${group.length} 笔订单`}>{group.length} 笔</span></span>:<span className={'order-batch-code'+(childIndex>0?' is-child':'')}>{batchNo}</span>):null}</td>}
        {displayColumns.map(column=>{
         const isImage=column.id==='productImage'||column.id==='finalImage';
         const isText=column.id==='requirements'||column.id==='notes';
-        const cellTitle=column.id==='requirements'?o.requirements||'':column.id==='notes'?o.notes||'':column.id==='supplier'?o.supplierName||'':column.id==='sku'?o.sku||'':'';
-        const content=gridCellContent(column.id,o);
-        return <td key={column.id} {...cellProps(o,column.id)} className={`${['purchaseDate','dueDate','effectiveQuantity','shippedQuantity','remainingQuantity','silverPrice','stoneWeight','singleSilverWeight','totalSilverWeight','laborFee','versionFee','totalAmount'].includes(column.id)?'numeric ':''}${column.id==='supplier'?'cell-supplier ':''}${isImage?'cell-thumb ':''}${column.id==='sku'?'cell-sku ':''}${isText?'cell-text ':''}${column.id==='status'?'order-status-cell cell-nowrap':column.id==='sku'||column.id==='supplier'||isText||isImage?'':'cell-nowrap'}`} title={cellTitle}>{compact?content:<div className={`order-row-cell${isImage?' is-attachment':''}`}><div className="order-row-cell-scroll">{content}</div></div>}{!compact&&fillHandle(o,column.id)}</td>;
+        const cellTitle=column.id==='supplier'?o.supplierName||'':column.id==='sku'?o.sku||'':'';
+        const value=gridCellContent(column.id,o);
+        const summaryText=isText&&!compact&&!(cellEdit?.orderId===o.id&&cellEdit.column===column.id)?(column.id==='notes'?o.notes:o.requirements):'';
+        const content=summaryText?<OrderTextSummary label={column.label} text={summaryText} onOpen={()=>setReading(pointAt(o.id,column.id))}>{value}</OrderTextSummary>:value;
+        return <td key={column.id} {...cellProps(o,column.id)} className={`${['purchaseDate','dueDate','effectiveQuantity','shippedQuantity','remainingQuantity','silverPrice','stoneWeight','singleSilverWeight','totalSilverWeight','laborFee','versionFee','sampleFee','totalAmount'].includes(column.id)?'numeric ':''}${column.id==='supplier'?'cell-supplier ':''}${isImage?'cell-thumb ':''}${column.id==='sku'?'cell-sku ':''}${isText?'cell-text ':''}${column.id==='status'?'order-status-cell cell-nowrap':column.id==='sku'||column.id==='supplier'||isText||isImage?'':'cell-nowrap'}`} title={cellTitle}>{compact?content:<div className={`order-row-cell${isImage?' is-attachment':''}`}><div className="order-row-cell-scroll">{content}</div></div>}{!compact&&fillHandle(o,column.id)}</td>;
        })}
       </tr>);
  });
@@ -756,21 +862,22 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
     {!compact&&<colgroup>{colWidths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>}
     <thead ref={headRef} data-order-table-head>
      <tr>
-      {!compact&&<th scope="col" className="order-select-col col-sticky-select"><input ref={headerCheckbox} type="checkbox" aria-label={hasChildren?'选择本页可见采购订单':'选择本页采购订单'} checked={allPageSelected} disabled={!orders.length} onChange={event=>{clearGridSelection();onToggleVisible?.(event.target.checked,orders.map(order=>order.id));}}/></th>}
+      {!compact&&<th scope="col" className="order-select-col col-sticky-select"><input ref={headerCheckbox} type="checkbox" aria-label="选择本页采购订单" checked={allPageSelected} disabled={!pageOrders.length} onChange={event=>{clearGridSelection();onToggleVisible?.(event.target.checked,pageOrders.map(order=>order.id));}}/></th>}
       {!compact&&<th scope="col" className="order-index-col">#</th>}
       <th scope="col" aria-label="采购单号" tabIndex={compact?undefined:-1} data-column-access={headerAccess('number')} {...headerSelection('number')} className={compact?'col-sticky-left':'col-sticky-left order-number-col'}>{headerContent({id:'number',label:'采购单号'},!compact?renderHeaderMenu?.({id:'number',label:'采购单号'}):undefined)}{!compact&&columnResize('number','采购单号')}</th>
       {!compact&&<th scope="col" aria-label="采购批次号" tabIndex={-1} data-column-access="readonly" {...headerSelection('sourceBatchNo')}>{headerContent({id:'sourceBatchNo',label:'采购批次号'},renderHeaderMenu?.({id:'sourceBatchNo',label:'采购批次号'}))}{columnResize('sourceBatchNo','采购批次号')}</th>}
       {displayColumns.map(column=><th key={column.id} scope="col" aria-label={column.label} data-order-column={column.id} tabIndex={-1} data-column-access={headerAccess(column.id)} {...headerSelection(column.id)} className="order-resizable-column" style={{width:widthOf(column.id)}}>{headerContent(column,renderHeaderMenu?.(column))}{columnResize(column.id,column.label)}</th>)}
      </tr>
     </thead>
-    <tbody ref={rowWindow.bodyRef}>{renderedRows}</tbody>
+    <tbody ref={rowWindow.bodyRef} onMouseLeave={groupByBatch&&!compact?()=>setHoveredBatchNo(null):undefined}>{renderedRows}</tbody>
    </table>
  );
  return <OrderImagePreviewProvider>
+  {reading&&readingOrder&&<OrderTextReader label={columnLabel(reading.column)} text={cellText(readingOrder,reading.column)} number={readingOrder.purchaseNo} sku={readingOrder.sku} onClose={()=>{setReading(null);requestAnimationFrame(()=>focusCell(reading));}}/>}
   {cellNotice&&<p className="panel-note order-fill-status" role="status" aria-live="polite">{cellNotice}</p>}
   {compact?<div className="table-scroll" ref={scrollRef}>{tableNode}</div>:<OrderTableScroller scrollerRef={scrollRef} pageVerticalScroll={scrollMode==='page'} horizontalScrollbarPosition={horizontalScrollbarPosition}>{tableNode}</OrderTableScroller>}
   {pasteBatch&&<Modal title="粘贴采购订单资料" busy={pasteSaving} onClose={()=>{if(!pasteSaving)setPasteBatch(null);}}>
-   <p>将修改 {pasteBatch.updates.length} 笔待核对订单。每笔订单单独保存；若部分失败，其他成功项不会自动回滚。</p>
+   <p>将修改 {pasteBatch.updates.length} 笔待下发订单。每笔订单单独保存；若部分失败，其他成功项不会自动回滚。</p>
    <p>预计更改 {pasteBatch.changes.length} 个单元格：</p>
    <ul className="order-cell-changes">{pasteBatch.changes.slice(0,8).map(change=><li key={`${change.orderId}:${change.column}`}><b>{change.orderName} · {columnLabel(change.column)}</b>：{change.before||'空白'} → {change.after||'空白'}</li>)}{pasteBatch.changes.length>8&&<li>另有 {pasteBatch.changes.length-8} 个单元格</li>}</ul>
    {pasteBatch.issues.length>0&&<div className="alert warning" role="status"><div className="alert-body"><strong>以下内容将跳过</strong><ul>{pasteBatch.issues.slice(0,8).map((issue,index)=><li key={index}>{issue}</li>)}</ul>{pasteBatch.issues.length>8&&<small>另有 {pasteBatch.issues.length-8} 项未显示</small>}</div></div>}
@@ -780,6 +887,7 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    <div className="alert" role="status"><div className="alert-body"><ul>{pasteResult.slice(0,12).map((item,index)=><li key={index}>{item}</li>)}</ul>{pasteResult.length>12&&<small>另有 {pasteResult.length-12} 项</small>}</div></div>
    <div className="button-group modal-actions"><button type="button" className="button primary" onClick={()=>setPasteResult(null)}>完成</button></div>
   </Modal>}
+  {taskTarget&&<OrderTaskModal {...taskTarget} onClose={()=>setTaskTarget(null)} onChanged={onDataChanged}/>}
   {publishTarget&&<Modal title="确认下发给供应商" busy={publishSaving} onClose={()=>{if(!publishSaving)setPublishTarget(null);}}>
    <p>下发后供应商即可查看订单并登记发货，采购单号将锁定。</p>
    <dl className="order-publish-summary">
@@ -790,7 +898,8 @@ export function OrderTable({orders:allOrders,queryKey,groupByBatch=false,batchEx
    <label className="field"><span>采购单号</span><input value={publishNumber} disabled={publishSaving} onChange={event=>{setPublishNumber(event.target.value);setPublishError('');}} placeholder="请填写采购单号" maxLength={100} autoFocus/></label>
    {!publishNumber.trim()&&<p className="hint">请填写采购单号后再下发。</p>}
    {!!publishTarget.publishBlockers?.length&&<p className="field-err">暂不能下发。{publishTarget.publishBlockers.join('；')}</p>}
-   {publishTarget.sourceAdoption&&<Link className="inline-link" to={`/orders/${publishTarget.id}#order-source-adoption`}>核对来源资料</Link>}
+   <label><input type="checkbox" checked={publishUrgent} disabled={publishSaving} onChange={event=>setPublishUrgent(event.target.checked)}/>本款加急</label>
+   {publishTarget.orderSource!=='manual'&&Boolean(publishTarget.sourceConflict||publishTarget.sourceAdoption||publishTarget.publishBlockers?.length)&&<button type="button" className="text-button" disabled={publishSaving} onClick={()=>{setTaskTarget({order:publishTarget,task:'source'});setPublishTarget(null);}}>核对来源资料</button>}
    {publishError&&<p className="field-err" role="alert">{publishError}</p>}
    <div className="button-group modal-actions">
     <button type="button" className="button" disabled={publishSaving} onClick={()=>setPublishTarget(null)}>取消</button>

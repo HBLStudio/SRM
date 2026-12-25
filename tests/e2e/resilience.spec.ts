@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './e2e-test';
 
 const supplier={id:'sup-u1',name:'军盛文员',username:'demo-supplier',role:'supplier',supplierId:'sup-1',mustChangePassword:false,avatarUrl:null};
 const emptySummary={metrics:{review:0,pendingShip:0,replies:0,overdue:0,complete:0},attention:[],attentionTotal:0,supplierNames:[]};
@@ -6,6 +6,58 @@ const admin={id:'admin-1',name:'测试超管',username:'admin-1',role:'superadmi
 
 test.beforeEach(async({page})=>{
  await page.route('**/api/orders/notifications',route=>route.fulfill({json:{total:0,items:[]}}));
+});
+
+function delayResponse(){
+ let resume!:()=>void;
+ const promise=new Promise<void>(resolve=>{resume=resolve;});
+ return {promise,resume};
+}
+
+for(const width of [1696,320])test(`供应商管理 ${width}：通知与账号读取未完成时仍可查档案`,async({page},info)=>{
+ await page.setViewportSize({width,height:width===320?720:956});
+ const waitForFiles=delayResponse();
+ const waitForSuppliers=delayResponse();
+ const waitForOtherReads=delayResponse();
+ const reads=new Set<string>();
+ await page.route(/\/(?:web\/SuppliersPage\.tsx|assets\/SuppliersPage-[^/]+\.js)(?:\?.*)?$/,async route=>{
+  await waitForFiles.promise;
+  await route.continue();
+ });
+ await page.route('**/api/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  reads.add(path);
+  if(path==='/api/auth/me')return route.fulfill({json:admin});
+  if(path==='/api/auth/options')return route.fulfill({json:{feishuConfigured:true,serverDate:'2026-12-18'}});
+  if(path==='/api/suppliers'){
+   await waitForSuppliers.promise;
+   return route.fulfill({json:[{id:'s1',name:'演示供应商甲',active:true,buyer_name:'演示采购'}]});
+  }
+  if(path==='/api/admin/users'||path==='/api/orders/notifications'){
+   await waitForOtherReads.promise;
+   return route.fulfill({json:path==='/api/admin/users'?[{id:'a1',supplier_id:'s1',role:'supplier',username:'demo-1218',active:true}]:{total:1,items:[]}});
+  }
+  return route.abort();
+ });
+ await page.goto('/suppliers',{waitUntil:'domcontentloaded'});
+ await expect(page.locator('.breadcrumb')).toContainText('供应商管理');
+ const loading=page.locator('main .loading');
+ await expect(loading).toBeVisible();
+ expect(reads.has('/api/suppliers')).toBe(false);
+ await page.screenshot({path:info.outputPath('waiting-for-page.png')});
+ waitForFiles.resume();
+ await expect.poll(()=>['/api/suppliers','/api/admin/users','/api/orders/notifications'].every(path=>reads.has(path))).toBe(true);
+ await expect(loading).toBeVisible();
+ await page.screenshot({path:info.outputPath('waiting-for-suppliers.png')});
+ waitForSuppliers.resume();
+ await expect(page.locator('.supplier-table-name')).toHaveText('演示供应商甲');
+ await expect(loading).toHaveCount(0);
+ await page.getByLabel('搜索供应商或账号').fill('演示');
+ await expect(page.locator('.supplier-table-name')).toHaveText('演示供应商甲');
+ await page.screenshot({path:info.outputPath('supplier-ready.png')});
+ waitForOtherReads.resume();
+ await expect(page.locator('.supplier-account-login')).toContainText('demo-1218');
+ await expect(page.locator('.notification-count')).toHaveText('1');
 });
 
 test('采购订单兼容单数地址，页面加载失败时保留导航和重试入口',async({page})=>{
@@ -28,44 +80,51 @@ test('采购订单兼容单数地址，页面加载失败时保留导航和重�
 });
 
 test('登录失效(401)原地弹出恢复窗口，完整保留未提交发货草稿且不自动重放',async({page})=>{
- let expired=false,draftCalls=0;
+ let commitCalls=0;
  await page.route('**/api/auth/options',route=>route.fulfill({json:{feishuConfigured:true,environment:'development',serverDate:'2026-11-26'}}));
  await page.route('**/api/auth/me',route=>route.fulfill({json:supplier}));
- await page.route('**/api/orders/order-lossless',route=>route.fulfill({json:{
-  id:'order-lossless',number:'PO-KEEP-1',supplierName:'测试供应商',buyerName:'测试采购',sku:'KEEP-SKU',
-  material:'银',style:'戒',specification:'',quality:'',requirements:'',unit:'件',dueDate:'2026-12-20',notes:'',
-  effectiveQuantity:'100',shippedQuantity:'0',remainingQuantity:'100',status:'published',productionState:'normal',
-  warnings:[],updatedAt:'2026-11-26T00:00:00.000Z',shipments:[],changes:[],draft:null
- }}));
- await page.route('**/api/orders/order-lossless/draft',route=>{
-  draftCalls++;
-  if(expired)return route.fulfill({status:401,json:{message:'请先登录',requestId:'req-expired-401'}});
-  return route.fulfill({json:{ok:true}});
+ const order={id:'order-lossless',number:'PO-KEEP-1',supplierId:'sample',supplierName:'测试供应商',sku:'KEEP-SKU',unit:'件',effectiveQuantity:'35',shippedQuantity:'0',remainingQuantity:'35'};
+ await page.route('**/api/shipments/open-orders**',route=>route.fulfill({json:{orders:[order]}}));
+ await page.route('**/api/shipment-workbench/draft',route=>route.fulfill({json:{draft:null}}));
+ await page.route('**/api/shipment-workbench/commit',route=>{
+  commitCalls++;
+  return route.fulfill({status:401,json:{message:'请先登录',requestId:'req-expired-401'}});
  });
  await page.route('**/api/auth/login',route=>{
-  expired=false;
   return route.fulfill({json:supplier});
  });
 
- await page.goto('/orders/order-lossless');
- const qtyInput=page.getByLabel('本批实际发货数量（件）');
+ await page.goto('/shipment-workbench');
+ const qtyInput=page.getByLabel('第 1 行本单出货数量');
+ await page.getByRole('button',{name:'第 1 行选择采购单号与 SKU'}).click();
+ const picker=page.getByRole('dialog',{name:'选择采购单号与 SKU'});
+ await picker.getByRole('button',{name:/PO-KEEP-1/}).click();
+ await picker.getByRole('checkbox',{name:'选择 KEEP-SKU'}).check();
+ await picker.getByRole('button',{name:'确认选择'}).click();
  await qtyInput.fill('35');
- const noteInput=page.getByLabel('补充说明（选填）');
+ const noteInput=page.getByLabel('第 1 行明细备注');
  await noteInput.fill('保留我输入的备注草稿');
+ await page.getByRole('button',{name:'核对发货明细'}).click();
+ await page.getByRole('button',{name:'确认发货',exact:true}).click();
 
- // Trigger 401 on draft save
- expired=true;
- await page.getByRole('button',{name:'仅保存草稿'}).click();
  const dialog=page.getByRole('dialog',{name:'登录已过期 · 原地恢复'});
  await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'关闭弹窗'})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'放弃未保存内容，返回登录页切换账号'}).click();
+ const abandon=page.getByRole('dialog',{name:'放弃未保存内容？'});
+ await expect(abandon.getByRole('button',{name:'继续恢复'})).toBeFocused();
+ await abandon.getByRole('button',{name:'继续恢复'}).click();
+ await expect(abandon).toHaveCount(0);
  // Re-authenticate inside modal
  await dialog.getByLabel('密码').fill('Some-Valid-Pass-123');
  await dialog.getByRole('button',{name:'重新登录并恢复页面'}).click();
  await expect(dialog).toHaveCount(0);
- // Verify inputs are still 100% intact and draft was NOT auto-replayed!
+ await expect(page.getByRole('button',{name:'退出登录',exact:true})).toBeVisible();
  await expect(qtyInput).toHaveValue('35');
  await expect(noteInput).toHaveValue('保留我输入的备注草稿');
- expect(draftCalls).toBe(1);
+ expect(commitCalls).toBe(1);
 });
 
 test('报错浮层展示客户端透传的请求编号并支持复制排障信息',async({page})=>{
@@ -110,7 +169,7 @@ test('采购订单合并读取失败提示，统一复制和重试并保留上�
   return route.fulfill({json:{items:[order],total:1,page:1,pageSize:20,totalGroups:1}});
  });
  await page.goto('/orders');
- const orderCell=page.getByRole('cell',{name:'PO-READ-RECOVERY',exact:true});
+ const orderCell=page.getByRole('cell',{name:/^PO-READ-RECO\s*VERY$/});
  const totalCount=page.getByRole('button',{name:/^全部/}).locator('.filter-count');
  await expect(orderCell).toBeVisible();
  await expect(totalCount).toHaveText('1');
@@ -168,7 +227,8 @@ test('数量为 null 的订单不会被误判为已发齐，矮窗口 560px 下 
  await expect(page.locator('.order-status-cell')).not.toContainText('已发齐');
 
  await page.goto('/suppliers');
- await page.getByRole('button',{name:'建立供应商档案'}).click();
+ await page.getByRole('button',{name:'菜单',exact:true}).click();
+ await page.getByRole('menuitem',{name:'建立供应商档案'}).click();
  const select=page.getByRole('combobox',{name:'采购负责人',exact:true});
  await select.click();
  const option=page.getByRole('option',{name:'王采购',exact:true});

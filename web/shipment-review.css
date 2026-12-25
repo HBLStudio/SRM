@@ -1,0 +1,26 @@
+.sw-review[open]{display:flex;flex-direction:column;width:min(740px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:hidden}
+.sw-review .modal-head,.sw-review .modal-footer{flex:none}
+.sw-review .modal-footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.sw-review .modal-body{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.sw-review .modal-body>p{margin:0 0 14px}
+.sw-review-section+.sw-review-section{margin-top:18px}
+.sw-review-section h3{margin:0 0 8px;font-size:14px;color:var(--accent-ink)}
+.sw-review-group{border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.sw-review-group+.sw-review-group{margin-top:10px}
+.sw-review-group h4{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;background:var(--hover);padding:9px 12px;font-size:14px;font-weight:500;margin:0}
+.sw-review-group time{color:var(--muted);font-size:13px}
+.sw-review-group h4 span{margin-left:auto;font-weight:600}
+.sw-review-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,.7fr);gap:3px 12px;padding:9px 12px;border-top:1px solid var(--line)}
+.sw-review-line b{text-align:right}
+.sw-review-line div{grid-column:1/-1;color:var(--muted);font-size:13px}
+.sw-review-section[data-approval] h3,.sw-review-line .sw-review-reason{color:#874509}
+.sw-review-section[data-approval] h4{background:#fff7e6}
+.sw-summary-stats .sw-incomplete,.sw-topbar .sw-undo{min-height:32px;color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.sw-topbar .sw-undo:disabled{color:var(--muted);text-decoration:none}
+@media(max-width:560px){
+ .sw-review :is(.modal-body,.modal-head,.modal-footer){padding:12px}
+ .sw-review .modal-footer button{padding-inline:8px;font-size:13px;min-height:40px}
+ .sw-review-group h4 strong{width:100%}
+ .sw-review-line{grid-template-columns:minmax(0,1fr) minmax(0,.6fr);gap:2px 6px}
+ .sw-review-line>span{grid-column:1/-1;font-size:12px;color:var(--muted)}
+}

@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties,type KeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {CaretDown,Check} from '@phosphor-icons/react';
+import {ChevronDown as CaretDown, Check} from 'lucide-react';
 import {Avatar} from '../Avatar';
 
 export type SelectOption={value:string;label:string;avatar?:{url?:string|null}};

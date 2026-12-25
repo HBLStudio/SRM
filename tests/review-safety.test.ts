@@ -1,8 +1,8 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,headers} from './helpers.js';import {seedUsers,login} from './fixtures.js';import {event,signed,digest} from './events.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {fixture,headers} from './helpers.js';import {seedUsers,login,seedLegacyCancellation} from './fixtures.js';import {event,signed,digest} from './events.js';
 import {mockFeishuDirectory} from './feishu-mock.js';
 test('供应商必须确认所看到的方案版本，采购更新方案后旧页面不能直接同意',async()=>{
  const f=await fixture();try{await seedUsers(f.db);const buyer=await login(f.app,'buyer'),supplier=await login(f.app,'supplier');const e=event();await f.app.inject({method:'POST',url:'/api/integrations/aibj/contract-events',headers:signed(f.config,e),payload:e});const id=(await f.db.query('SELECT id FROM orders')).rows[0].id;await f.app.inject({method:'POST',url:`/api/orders/${id}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-REVIEW-SAFETY-001'}});
- const change=(await f.app.inject({method:'POST',url:`/api/orders/${id}/changes`,headers:headers(buyer),payload:{kind:'cancel',reason:'协商'}})).json();
+ const change=await seedLegacyCancellation(f.db,id,'buyer','历史取消协商');
  const settle=async(cancelQuantity:string,continueQuantity:string)=>f.app.inject({method:'POST',url:`/api/changes/${change.id}/settlement`,headers:headers(buyer),payload:{cancelQuantity,continueQuantity}});
  await settle('20','80');await settle('30','70');
  const accept=(payload:any)=>f.app.inject({method:'POST',url:`/api/changes/${change.id}/accept`,headers:headers(supplier),payload});

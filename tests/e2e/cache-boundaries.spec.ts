@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './e2e-test';
 const admin={id:'admin',name:'测试管理员',username:'admin',role:'superadmin',supplierId:null,mustChangePassword:false,avatarUrl:null};
 const supplier={id:'supplier',name:'测试文员',username:'supplier',role:'supplier',supplierId:'supplier-company',mustChangePassword:false,avatarUrl:null};
 
@@ -20,15 +20,13 @@ test('权限拒绝立即隐藏上次成功内容且不自动循环请求',async(
  expect(calls).toBe(count);
 });
 
-test('恢复登录遇到不同供应商身份不得解锁原页面',async({page})=>{
+test('供应商旧订单地址只进入本款下发批次列表',async({page})=>{
  await page.route('**/api/auth/me',route=>route.fulfill({json:supplier}));
- await page.route('**/api/orders/draft-order',route=>route.fulfill({json:{id:'draft-order',number:'PO-1',supplierName:'甲',buyerName:'采购员',sku:'SKU',material:'银',style:'',specification:'',quality:'',requirements:'',unit:'件',dueDate:'2099-01-01',notes:'',effectiveQuantity:'10',shippedQuantity:'0',remainingQuantity:'10',status:'published',productionState:'normal',updatedAt:'2026-11-26T00:00:00Z',shipments:[],changes:[],draft:null}}));
- await page.route('**/api/orders/draft-order/draft',route=>route.fulfill({status:401,json:{message:'登录过期'}}));
- await page.route('**/api/auth/login',route=>route.fulfill({json:{...supplier,supplierId:'different-company'}}));
- await page.goto('/orders/draft-order',{waitUntil:'domcontentloaded'});await page.getByLabel('本批实际发货数量（件）').fill('2');
- await page.getByRole('button',{name:'仅保存草稿'}).click();
- const dialog=page.getByRole('dialog',{name:'登录已过期 · 原地恢复'});
- await dialog.getByLabel('密码').fill('Initial-password-123');await dialog.getByRole('button',{name:'重新登录并恢复页面'}).click();
- await expect(dialog).toBeVisible();await expect(dialog).toContainText('登录身份与原页面不一致');
- await expect(page.getByLabel('本批实际发货数量（件）')).toHaveValue('2');
+ await page.route('**/api/orders/notifications',route=>route.fulfill({json:{total:0,items:[]}}));
+ let query='';
+ await page.route('**/api/dispatch-batches?**',route=>{query=new URL(route.request().url()).searchParams.get('order')??'';return route.fulfill({json:{items:[],total:0,page:1,pageSize:20}});});
+ await page.goto('/orders/draft-order#order-details',{waitUntil:'domcontentloaded'});
+ await expect(page).toHaveURL(/\/orders\?order=draft-order$/);
+ await expect(page.getByLabel('本批实际发货数量（件）')).toHaveCount(0);
+ await expect.poll(()=>query).toBe('draft-order');
 });

@@ -32,13 +32,14 @@ function shouldDiscardConnection(error:unknown):boolean{
 
 export class Database {
  private readonly pool: pg.Pool;
- constructor(url: string, schema?: string) {
+ constructor(url: string, schema?: string, minConnections=0) {
   if (schema && !/^[a-z][a-z0-9_]{1,63}$/.test(schema)) throw new Error('Invalid schema');
   this.pool = new pg.Pool({
    connectionString: url,
+   min: minConnections,
    max: 12,
    idleTimeoutMillis: 30_000,
-   connectionTimeoutMillis: 5_000,
+   connectionTimeoutMillis: 15_000,
    statement_timeout: 30_000,
    ...(schema ? { options: `-c search_path=${schema},public` } : {})
   });

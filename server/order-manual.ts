@@ -20,7 +20,7 @@ import {
 } from '../shared/order-import.js';
 import {
  contractTypeFromCategory,
- computeDueDate,computeOrderTotalAmount,computeTotalSilverWeight
+ computeOrderTotalAmount,computeTotalSilverWeight
 } from '../shared/order-fields.js';
 
 export const MAX_MANUAL_IMAGE_BYTES=5*1024*1024;
@@ -49,13 +49,13 @@ const orderImportImageSchema=z.object({
 
 const orderImportRowImagesSchema=z.object({
  productImage:orderImportImageSchema.optional(),
- finalConfirmImage:orderImportImageSchema.optional(),
 }).strict();
 
 export const orderImportPayload=z.object({
  supplierId:z.string().trim().min(1).max(200),
+ supplierName:z.string().trim().min(1).max(200),
  rows:z.array(z.object({
-  row:z.number().int().min(2).max(1048576),
+  row:z.number().int().min(4).max(1048576),
   cells:z.array(z.string().max(10000)).length(ORDER_IMPORT_FIELDS.length),
   images:orderImportRowImagesSchema.optional(),
  }).strict()).min(1).max(ORDER_IMPORT_LIMIT)
@@ -70,7 +70,6 @@ export type ValidatedImportImage={
 
 const IMPORT_IMAGE_CATEGORY:Record<OrderImportImageKey,{category:'产品'|'最终确认';label:string}>={
  productImage:{category:'产品',label:'产品图片'},
- finalConfirmImage:{category:'最终确认',label:'最终确认图片'},
 };
 
 export async function manualOrderSupplier(c:Queryable,user:User,supplierId:string){
@@ -83,8 +82,18 @@ export async function manualOrderSupplier(c:Queryable,user:User,supplierId:strin
  return supplier;
 }
 
-export async function reviewOrderImport(_c:Queryable,supplierId:string,rows:OrderImportRow[]){
- const preview:OrderImportPreview={rows:[],validCount:0};
+export async function manualOrderSupplierByName(c:Queryable,user:User,supplierName:string){
+ const matches=await c.query<{id:string}>(
+  `SELECT id FROM suppliers WHERE active AND btrim(name)=$1 ORDER BY id LIMIT 2 FOR SHARE`,
+  [supplierName.trim()]
+ );
+ if(matches.rows.length===0)fail(400,`未找到名称为「${supplierName.trim()}」的有效供应商档案`);
+ if(matches.rows.length>1)fail(409,`供应商「${supplierName.trim()}」名称重复，请先由管理员整理档案`);
+ return manualOrderSupplier(c,user,matches.rows[0]!.id);
+}
+
+export function reviewOrderImport(supplierId:string,supplierName:string,rows:OrderImportRow[]){
+ const preview:OrderImportPreview={supplierId,supplierName,rows:[],validCount:0};
  const valid:{order:ReturnType<typeof createOrderPayloadSchema.parse>;images:ValidatedImportImage[]}[]=[];
  for(const entry of rows){
   const values=entry.cells.map(value=>value.trim());
@@ -121,7 +130,7 @@ export async function reviewOrderImport(_c:Queryable,supplierId:string,rows:Orde
   }
   if(entry.imageErrors?.length)errors.push(...entry.imageErrors);
   if(result.success&&!errors.length)valid.push({order:result.data,images:validatedImages});
-  const hasPreviewImages=Boolean(entry.images?.productImage||entry.images?.finalConfirmImage);
+  const hasPreviewImages=Boolean(entry.images?.productImage);
   preview.rows.push({row:entry.row,values,errors,...(hasPreviewImages?{images:entry.images}:{})});
  }
  preview.validCount=valid.length;
@@ -160,16 +169,15 @@ export async function persistManualOrderImage(
 export async function insertManualOrder(c:Queryable,user:User,b:ReturnType<typeof createOrderPayloadSchema.parse>,supplier:Awaited<ReturnType<typeof manualOrderSupplier>>,purchaseNo:string,config:Config){
  const id=randomUUID();
  const purchaseDate=b.publishNow?beijingDate():null;
- const calculatedDue=purchaseDate&&supplier.lead_days!==null?computeDueDate(purchaseDate,Number(supplier.lead_days)):'';
- const dueDate=calculatedDue||b.dueDate||'';
+ const dueDate=b.publishNow?'':b.dueDate||'';
  const execution={
   contractType:contractTypeFromCategory(b.category),sku:b.sku,material:b.material,style:b.style,
   specification:'',quality:'',requirements:b.requirements,unit:b.unit||'件',orderType:b.orderType,
-  follower:b.follower,laborFee:b.laborFee,versionFee:b.versionFee,silverPrice:b.silverPrice,
+  follower:b.follower,laborFee:b.laborFee,versionFee:b.versionFee,sampleFee:b.sampleFee,silverPrice:b.silverPrice,
   stoneWeight:b.stoneWeight,singleSilverWeight:b.singleSilverWeight,
   totalSilverWeight:computeTotalSilverWeight(b.quantity,b.singleSilverWeight),
   goldWeight:'',totalGoldWeight:'',fineness:'',goldPrice:'',chainLossToGold:'',supplementFee:'',singleTotalPrice:'',
-  totalAmount:computeOrderTotalAmount(b.quantity,b.laborFee,b.versionFee),dueDate,notes:b.notes
+  totalAmount:computeOrderTotalAmount(b.quantity,b.laborFee,b.versionFee,b.sampleFee),dueDate,notes:b.notes
  };
  const snapshot={来源状态:'采购自建',附件清单:[]};
  const status=b.publishNow?'published':'review';

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture,headers} from './helpers.js';
-import {seedUsers,login} from './fixtures.js';
+import {seedUsers,login,seedLegacyCancellation} from './fixtures.js';
 import {event} from './events.js';
 import {receiveEvent} from '../server/integration.js';
 import {mockFeishuDirectory} from './feishu-mock.js';
@@ -9,18 +9,18 @@ import {hashPassword} from '../server/auth.js';
 
 function gate(){let release!:()=>void;const wait=new Promise<void>(r=>release=r);return {wait,release};}
 
-test('交接后旧采购不能通过原提交编号重放访问变更回执',async()=>{
+test('交接后旧采购不能继续办理历史取消事项',async()=>{
  const f=await fixture(),restore=mockFeishuDirectory(f.config);
  try{
   await seedUsers(f.db);const buyer=await login(f.app,'buyer'),admin=await login(f.app,'admin');
   await receiveEvent(f.db,event(),f.config);
   const id=(await f.db.query('SELECT id FROM orders')).rows[0].id;
   await f.app.inject({method:'POST',url:`/api/orders/${id}/publish`,headers:headers(buyer),payload:{purchaseNo:'PO-AUTH-RACE-001'}});
-  const payload={kind:'amend',quantity:'90',dueDate:'2026-12-20',requirements:'',reason:'调整'};
-  const h={...headers(buyer),'x-idempotency-key':'test-original-change-key'};
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${id}/changes`,headers:h,payload})).statusCode,200);
+  const change=await seedLegacyCancellation(f.db,id,'buyer','历史暂停生产');
+  const notify=(cookie:string)=>f.app.inject({method:'POST',url:`/api/changes/${change.id}/notified`,headers:headers(cookie),payload:{}});
+  assert.equal((await notify(buyer)).statusCode,200);
   assert.equal((await f.app.inject({method:'POST',url:'/api/suppliers/supplier/handover',headers:headers(admin),payload:{buyerId:'buyer2',reason:'移交'}})).statusCode,200);
-  assert.equal((await f.app.inject({method:'POST',url:`/api/orders/${id}/changes`,headers:h,payload})).statusCode,404);
+  assert.equal((await notify(buyer)).statusCode,404);
   assert.equal((await f.db.query('SELECT count(*)::int n FROM order_changes')).rows[0].n,1);
  }finally{restore();await f.close();}
 });

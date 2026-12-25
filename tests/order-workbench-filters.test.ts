@@ -65,6 +65,7 @@ test('采购订单支持搜索范围、多条件高级筛选、全字段排序�
   assert.equal(orRes.statusCode,200);
   assert.deepEqual(orRes.json().items.map((o:any)=>o.purchaseNo),['PO-WB-002','PO-WB-001']);
 
+  await f.db.query(`UPDATE orders SET first_download_at='2026-12-01T00:00:00Z',execution=jsonb_set(execution,'{dueDate}',to_jsonb(CASE WHEN id=$1 THEN '2026-12-20'::text ELSE '2026-12-10'::text END)) WHERE id IN ($1,$2)`,[complete.id,partial.id]);
   const dateFilter=encodeURIComponent(JSON.stringify([{field:'dueDate',operator:'after',values:['2026-12-15']}]));
   const dateRes=await f.app.inject({url:`/api/orders?paged=1&filters=${dateFilter}`,headers:buyer});
   assert.equal(dateRes.statusCode,200);
@@ -82,9 +83,21 @@ test('采购订单支持搜索范围、多条件高级筛选、全字段排序�
   assert.equal(supList.json().items[0].followerAvatarUrl,undefined);
 
   const missing=await create({number:'PO-WB-003',category:'银',sku:'S925-MISSING',quantity:'50',publishNow:false});
+  const reviewTab=await f.app.inject({url:`/api/orders?paged=1&status=${encodeURIComponent('待下发')}`,headers:buyer});
+  assert.equal(reviewTab.statusCode,200);
+  assert.deepEqual(reviewTab.json().items.map((o:any)=>o.purchaseNo),['PO-WB-003']);
+  const legacyReviewTab=await f.app.inject({url:`/api/orders?paged=1&status=${encodeURIComponent('待核对')}`,headers:buyer});
+  assert.equal(legacyReviewTab.statusCode,200);
+  assert.deepEqual(legacyReviewTab.json().items.map((o:any)=>o.purchaseNo),['PO-WB-003']);
+  for(const statusValue of ['待下发','待采购核对']){
+   const statusFilter=encodeURIComponent(JSON.stringify([{field:'status',operator:'equals',values:[statusValue]}]));
+   const statusRes=await f.app.inject({url:`/api/orders?paged=1&filters=${statusFilter}`,headers:buyer});
+   assert.equal(statusRes.statusCode,200);
+   assert.deepEqual(statusRes.json().items.map((o:any)=>o.purchaseNo),['PO-WB-003']);
+  }
   await f.db.query('UPDATE orders SET effective_quantity=NULL WHERE id=$1',[missing.id]);
   for(const [orderId,quantity,requestKey] of [[partial.id,'25.5','workbench-partial-first'],[partial.id,'5','workbench-partial-second'],[complete.id,'20','workbench-complete']]){
-   const shipment=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/shipments`,headers:supplier,payload:{quantity,shippedOn:'2026-11-20',note:'',requestKey}});
+   const shipment=await f.app.inject({method:'POST',url:`/api/orders/${orderId}/shipments`,headers:supplier,payload:{quantity,shippedOn:'2026-11-20',nextShipmentDate:'2026-11-21',note:'',requestKey}});
    assert.equal(shipment.statusCode,200,shipment.body);
   }
   type QuantityRow={purchaseNo:string;effectiveQuantity:string|null;shippedQuantity:string;remainingQuantity:string|null};

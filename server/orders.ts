@@ -7,10 +7,12 @@ import type {Config} from './config.js';
 import type {Database,Queryable} from './db.js';
 import {audit,canManageOrder,canReadOrder,fail,requireAdmin,requireInternal,requireUser,type User} from './auth.js';
 import {orderVisibilityFilter,readIdempotencyKey,runIdempotent} from './access.js';
-import {attachmentKey,sourceWarnings,fieldText,isUnmappedSupplierCode,loadVerifiedAttachmentKeys,type Snapshot} from './integration.js';
+import {attachmentKey,sourceWarnings,fieldText,isUnmappedSupplierCode,loadVerifiedAttachmentKeys,sameSourceBusinessContent,type Snapshot} from './integration.js';
 import {readVerifiedAttachmentFile,reconcileOrderFromAibj,syncOrderAttachments} from './aibj-client.js';
 import {adoptSourceDetails,attachmentUrl,sourceConflictDifferences,sourcePictureGroups} from './source-order-details.js';
-import {createOrderPayloadSchema,orderLinkPayloadSchema,publishOrderPayloadSchema,updateOrderPayloadSchema,uploadOrderImagePayloadSchema} from '../shared/contracts.js';
+import {createOrderPayloadSchema,publishBatchPayloadSchema,publishOrderPayloadSchema,updateOrderPayloadSchema,uploadOrderImagePayloadSchema} from '../shared/contracts.js';
+import {createSupplierDispatchBatches} from './dispatch-batches.js';
+import {loadOrderShipmentExceptions} from './shipment-exceptions.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 import type {OrderNotification,OrderNotifications,ReplyKind} from '../shared/order-notifications.js';
 import {ORDER_IMPORT_BYTES} from '../shared/order-import.js';
@@ -18,13 +20,13 @@ import {PURCHASE_NO_BACKFILL_BYTES,PURCHASE_NO_BACKFILL_LIMIT} from '../shared/p
 import {orderImportTemplate,readOrderImportWorkbook} from './order-import-template.js';
 import {commitPurchaseNoBackfill,readPurchaseNoBackfillWorkbook,reviewPurchaseNoBackfill} from './purchase-no-backfill.js';
 import {beijingDate,requestContext} from './context.js';
-import {contractTypeFromCategory,computeDueDate,computeOrderTotalAmount,computeTotalSilverWeight} from '../shared/order-fields.js';
+import {contractTypeFromCategory,computeOrderTotalAmount,computeTotalSilverWeight} from '../shared/order-fields.js';
 import {
  ATTENTION_SQL,buildOrderListFilter,changeDto,FOLLOWER_AVATAR_SQL,FOLLOWER_NAME_SQL,IMAGE_SELECT_SQL,
- orderDto,OVERDUE_SQL,PENDING_CHANGE_SQL,SUPPLIER_REPLY_CONDITION,SUPPLIER_REPLY_KIND_SQL
+ orderDto,OVERDUE_SQL,PENDING_CHANGE_SQL,PENDING_EXCEPTION_SQL,NOTIFIED_CONTRACT_NOTICE_SQL,SUPPLIER_REPLY_CONDITION,SUPPLIER_REPLY_KIND_SQL
 } from './order-query.js';
 import {
- assertPurchaseNoUnique,hasValidImageMagic,insertManualOrder,manualOrderSupplier,MAX_MANUAL_IMAGE_BYTES,
+ assertPurchaseNoUnique,hasValidImageMagic,insertManualOrder,manualOrderSupplier,manualOrderSupplierByName,MAX_MANUAL_IMAGE_BYTES,
  orderImportPayload,persistManualOrderImage,reviewOrderImport,samePurchaseNo
 } from './order-manual.js';
 
@@ -35,17 +37,10 @@ function sourceAdoptionBlockers(order:any,verified:ReadonlySet<string>){
  const identity:string[]=[];
  if(!order.supplier_active||order.supplier_code!==snapshot.供应商永久编号)identity.push('请先关联来源对应的有效供应商档案');
  if(!order.buyer_enabled||!order.buyer_union_id||order.buyer_union_id!==snapshot.采购员飞书统一身份)identity.push('采购负责人与尚达 PCM 来源身份待核对');
- if(snapshot.来源状态!=='已下发'||order.production_state!=='normal')identity.push('当前订单状态不允许采纳来源资料');
- const unverified=(file:Snapshot['附件清单'][number])=>!verified.has(attachmentKey(file.附件编号,file.资料版本,file.分类,file.内容摘要));
- const groupReasons=sourcePictureGroups(snapshot).flatMap(group=>{
-  const label=group.label==='产品图'?'产品图片':group.label;
-  if(group.state==='待补')return [`${label}待尚达 PCM 补齐外发资料`];
-  return group.files.some(unverified)?[`${label}尚未通过附件校验`]:[];
- });
- if(!groupReasons.length&&Number(order.source_details_accepted_seq)===0&&snapshot.附件清单.some(unverified))groupReasons.push('首版来源附件尚未通过校验');
- return {all:[...identity,...groupReasons],typeOnly:[...identity,
-  ...(order.status!=='review'?['仅待核对订单可单独采纳订单类型']:[]),
-  ...(!fieldText(snapshot.订单类型).trim()?['来源未提供可单独采纳的订单类型']:order.execution.orderType===fieldText(snapshot.订单类型)?['该订单类型已生效']:[])]};
+ if(snapshot.来源状态!=='已下发'||order.production_state!=='normal')identity.push('当前订单状态不允许采用来源资料');
+ return {all:[...identity],typeOnly:[...identity,
+  ...(order.status!=='review'?['仅待下发订单可单独采用订单类型']:[]),
+  ...(!fieldText(snapshot.订单类型).trim()?['来源未提供可单独采用的订单类型']:order.execution.orderType===fieldText(snapshot.订单类型)?['该订单类型已生效']:[])]};
 }
 
 function orderPublishBlockers(order:any,verified:ReadonlySet<string>){
@@ -56,15 +51,8 @@ function orderPublishBlockers(order:any,verified:ReadonlySet<string>){
  ];
  const snapshot:Snapshot=order.source_snapshot;
  const warnings=sourceWarnings(snapshot,verified);
- const missingPictures=snapshot.图片栏状态?sourcePictureGroups(snapshot).filter(group=>group.state==='待补'):[];
- if(missingPictures.length){
-  const message=`${missingPictures.map(group=>group.label==='产品图'?'产品图片':group.label).join('、')}待尚达 PCM 补齐外发资料`;
-  const position=warnings.indexOf('附件待拉取核验，暂不可发布');
-  if(position>=0)warnings[position]=message;
-  else warnings.push(message);
- }
  if(order.source_conflict)warnings.push('来源与当前协作资料有差异，请核对来源');
- if(Number(order.source_details_accepted_seq)<Number(order.source_seq))warnings.push('来源版本待核对，请先核对订单类型与图片');
+ if(Number(order.source_details_accepted_seq)<Number(order.source_seq))warnings.push('来源版本待采用，请先确认本版订单信息');
  if(order.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口，请向尚达 PCM 补查来源');
  if(!order.buyer_active||order.buyer_union_id!==order.source_buyer_union_id)warnings.push('采购负责人身份待核对');
  return [...new Set(warnings)];
@@ -164,7 +152,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const batchIndex=vis.params.length+1;
    const ids=expected?[...expected.keys()].sort():(await c.query<{id:string}>(`SELECT o.id FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id
     WHERE o.order_source='aibj' AND o.source_batch_no=$${batchIndex} AND o.status='review' AND ${vis.clause}`,[...vis.params,batchNo])).rows.map(row=>row.id).sort();
-   if(!ids.length)fail(404,'没有可修改的待核对订单，请检查批次或当前账号权限');
+   if(!ids.length)fail(404,'没有可修改的待下发订单，请检查批次或当前账号权限');
    const byId=await loadOrdersForUpdate(c,ids,u);
    const orders=ids.map(id=>byId.get(id)!);
    for(const order of orders){
@@ -206,7 +194,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const byId=await loadOrdersForUpdate(c,ids,u);
    const selected=[body.fill.source,...body.fill.targets].map(item=>byId.get(item.id)!);
    const source=selected[0]!;
-   if(selected.some(order=>order.status!=='review'))fail(409,'只可向下填充待核对订单，已下发订单不会修改');
+   if(selected.some(order=>order.status!=='review'))fail(409,'只可向下填充待下发订单，已下发订单不会修改');
    const expected=new Map([body.fill.source,...body.fill.targets].map(item=>[item.id,item.previousNumber]));
    if(selected.some(order=>order.purchase_no!==expected.get(order.id)))fail(409,'采购单号已变化，请刷新后重新填充');
    const toUpdate=selected.filter(order=>order.purchase_no!==body.number);
@@ -244,6 +232,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
  app.post('/api/orders/purchase-number/import',{bodyLimit:2*1024*1024},async req=>{
   requireInternal(req);
   const body=z.object({
+   publishAfterSave:z.boolean().optional(),
    items:z.array(z.object({
     orderId:z.string().trim().min(1).max(100),
     matchCode:z.string().trim().min(1).max(200),
@@ -255,7 +244,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   return db.transaction(async c=>{
    const user=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
    return runIdempotent(c,user.id,'POST:/api/orders/purchase-number/import',idemKey,body,async()=>{
-    return commitPurchaseNoBackfill(c,user,body.items);
+    return commitPurchaseNoBackfill(c,user,body.items,{publishAfterSave:Boolean(body.publishAfterSave),config});
    });
   });
  });
@@ -269,7 +258,11 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    return runIdempotent(c,u.id,'POST:/api/orders',idemKey,b,async()=>{
     const supplier=await manualOrderSupplier(c,u,b.supplierId);
     const purchaseNo=await assertPurchaseNoUnique(c,b.number);
-    return insertManualOrder(c,u,b,supplier,purchaseNo,config);
+    const created=await insertManualOrder(c,u,b,supplier,purchaseNo,config);
+    if(b.publishNow){
+     await createSupplierDispatchBatches(c,config,u.id,[created.id],new Date());
+    }
+    return created;
    });
   });
  });
@@ -284,13 +277,13 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
 
  app.post('/api/orders/import/preview',{bodyLimit:45*1024*1024},async req=>{
   requireInternal(req);
-  const {supplierId,file}=z.object({supplierId:z.string().trim().min(1).max(200),file:z.string().min(4).max(Math.ceil(ORDER_IMPORT_BYTES/3)*4+4)}).strict().parse(req.body);
-  await db.transaction(async c=>{
+  const {file}=z.object({file:z.string().min(4).max(Math.ceil(ORDER_IMPORT_BYTES/3)*4+4)}).strict().parse(req.body);
+  const imported=await readOrderImportWorkbook(file);
+  const supplier=await db.transaction(async c=>{
    const user=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
-   await manualOrderSupplier(c,user,supplierId);
+   return manualOrderSupplierByName(c,user,imported.supplierName);
   });
-  const rows=await readOrderImportWorkbook(file);
-  return (await reviewOrderImport(db,supplierId,rows)).preview;
+  return reviewOrderImport(supplier.id,imported.supplierName,imported.rows).preview;
  });
 
  app.post('/api/orders/import',{bodyLimit:60*1024*1024},async req=>{
@@ -301,9 +294,10 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   try{
    return await db.transaction(async c=>{
     const user=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
-    const supplier=await manualOrderSupplier(c,user,body.supplierId);
+    const supplier=await manualOrderSupplierByName(c,user,body.supplierName);
+    if(supplier.id!==body.supplierId)fail(409,'供应商档案已变化，请重新上传并核对匹配结果');
     return runIdempotent(c,user.id,'POST:/api/orders/import',idemKey,body,async()=>{
-     const {preview,valid}=await reviewOrderImport(c,body.supplierId,body.rows);
+     const {preview,valid}=reviewOrderImport(supplier.id,body.supplierName,body.rows);
      const invalid=preview.rows.find(entry=>entry.errors.length);
      if(invalid)fail(409,`Excel 第 ${invalid.row} 行：${invalid.errors.join('、')}。请重新校验。`);
      const numbers=valid.map(entry=>entry.order.number).sort((left,right)=>left.toLowerCase().localeCompare(right.toLowerCase()));
@@ -329,7 +323,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   return db.transaction(async c=>{
    await requireCurrentActor(c,req,['superadmin','admin','buyer']);
    const o=await loadOrder(c,req.params.id,u,true);
-   if(o.status!=='review')fail(409,'仅待核对下发状态的订单允许直接修改采购单号或订单资料');
+   if(o.status!=='review')fail(409,'仅待下发状态的订单允许直接修改采购单号或订单资料');
    const isManual=o.order_source==='manual';
    if(!isManual){
     const forbiddenKeys=Object.keys(b).filter(k=>k!=='number');
@@ -366,11 +360,12 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
     if(b.singleSilverWeight!==undefined)exec.singleSilverWeight=b.singleSilverWeight;
     if(b.laborFee!==undefined)exec.laborFee=b.laborFee;
     if(b.versionFee!==undefined)exec.versionFee=b.versionFee;
+    if(b.sampleFee!==undefined)exec.sampleFee=b.sampleFee;
     if(b.follower!==undefined)exec.follower=b.follower;
     if(b.notes!==undefined)exec.notes=b.notes;
     if(b.dueDate!==undefined)exec.dueDate=b.dueDate;
     exec.totalSilverWeight=computeTotalSilverWeight(nextQty,exec.singleSilverWeight);
-    exec.totalAmount=computeOrderTotalAmount(nextQty,exec.laborFee,exec.versionFee);
+    exec.totalAmount=computeOrderTotalAmount(nextQty,exec.laborFee,exec.versionFee,exec.sampleFee);
    }
    await c.query(
     `UPDATE orders SET display_no=$2,purchase_no=$3,purchase_no_fill_group_id=CASE WHEN $7::boolean THEN NULL ELSE purchase_no_fill_group_id END,supplier_id=$4,execution=$5,effective_quantity=$6,source_quantity=CASE WHEN order_source='manual' THEN $6 ELSE source_quantity END,updated_at=now() WHERE id=$1`,
@@ -394,7 +389,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
     await requireCurrentActor(c,req,['superadmin','admin','buyer']);
     const o=await loadOrder(c,req.params.id,u,true);
     return runIdempotent(c,u.id,`POST:/api/orders/${o.id}/images`,idemKey,b,async()=>{
-     if(o.status!=='review'&&o.order_source!=='manual')fail(409,'仅待核对订单或自建订单支持上传图片');
+     if(o.status!=='review'&&o.order_source!=='manual')fail(409,'仅待下发订单或自建订单支持上传图片');
      return persistManualOrderImage(c,u,o,config,{
       category:b.category,
       fileName:b.fileName,
@@ -426,9 +421,12 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    if(!identityChanged&&o.supplier_id&&o.supplier_id!==s.id)fail(409,'订单已有其他供应商关联，请人工核对');
    const sourceBuyer=typeof source?.采购员飞书统一身份==='string'?source.采购员飞书统一身份:o.source_buyer_union_id;
    const verifiedKeys=await loadVerifiedAttachmentKeys(c,o.id);
-   const warnings=sourceWarnings(source,verifiedKeys);if(s.union_id!==sourceBuyer)warnings.push('采购负责人身份待核对');
+    const warnings=sourceWarnings(source,verifiedKeys);if(s.union_id!==sourceBuyer)warnings.push('采购负责人身份待核对');
    if(o.warnings.includes('来源同步序号存在缺口'))warnings.push('来源同步序号存在缺口');
-   await c.query('UPDATE orders SET supplier_id=$2,source_supplier_id=$3,source_buyer_union_id=$4,warnings=$5,updated_at=now() WHERE id=$1',[o.id,s.id,targetCode,sourceBuyer,JSON.stringify([...new Set(warnings)])]);
+    const baseline=(await c.query<{snapshot:Snapshot}>(`SELECT v.snapshot FROM orders o JOIN source_versions v ON v.contract_id=o.source_id
+      WHERE o.id=$1 ORDER BY (v.received_at=o.created_at) DESC,v.received_at,v.seq LIMIT 1`,[o.id])).rows[0];
+    const sourceConflict=!baseline||!sameSourceBusinessContent(source,baseline.snapshot);
+    await c.query('UPDATE orders SET supplier_id=$2,source_supplier_id=$3,source_buyer_union_id=$4,warnings=$5,source_conflict=$6,updated_at=now() WHERE id=$1',[o.id,s.id,targetCode,sourceBuyer,JSON.stringify([...new Set(warnings)]),sourceConflict]);
    await audit(c,u.id,AUDIT_ACTIONS.RESOLVE_SUPPLIER_LINK,o.id,s.id,{fromSupplierId:o.supplier_id,fromSourceCode:o.source_supplier_id,toSourceCode:targetCode});
    return {ok:true,supplierId:s.id,supplierName:s.name,sourceSupplierId:targetCode};
   });
@@ -437,23 +435,28 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
  app.get('/api/orders/notifications',async(req,reply):Promise<OrderNotifications>=>{
   const user=requireUser(req),visibility=orderVisibilityFilter(user),supplier=user.role==='supplier';
   const flags=supplier?`${SUPPLIER_REPLY_KIND_SQL} AS reply_kind`:
-   `s.name AS supplier_name,o.status='review' AS needs_review,${PENDING_CHANGE_SQL} AS pending_change,
+   `s.name AS supplier_name,o.status='review' AS needs_review,${PENDING_CHANGE_SQL} AS pending_change,${PENDING_EXCEPTION_SQL} AS pending_exception,
+    EXISTS (SELECT 1 FROM order_changes oc WHERE oc.order_id=o.id AND oc.status IN ('pending','resuming') AND oc.escalated_48h_at IS NOT NULL) AS escalated_48h,
+    EXISTS (SELECT 1 FROM order_changes oc WHERE oc.order_id=o.id AND oc.status IN ('pending','resuming') AND oc.escalated_24h_at IS NOT NULL) AS escalated_24h,
+    (o.status='published' AND o.short_closed_at IS NULL AND o.effective_quantity>o.shipped_quantity AND o.promised_ship_date IS NOT NULL AND NULLIF(btrim(o.execution->>'dueDate'),'') IS NOT NULL AND o.promised_ship_date::text > NULLIF(btrim(o.execution->>'dueDate'),'')) AS promised_late,
     o.production_state<>'normal' AS production_change,o.source_conflict,${OVERDUE_SQL} AS overdue`;
-  const match=supplier?'reply_kind IS NOT NULL':'needs_review OR pending_change OR production_change OR source_conflict OR overdue';
+  const match=supplier?'reply_kind IS NOT NULL':'needs_review OR pending_change OR pending_exception OR production_change OR source_conflict OR overdue OR promised_late';
   const {rows}=await db.query<{
    order_id:string;purchase_no:string|null;sku:string|null;total:number;
-   supplier_name?:string|null;needs_review?:boolean;pending_change?:boolean;production_change?:boolean;source_conflict?:boolean;overdue?:boolean;reply_kind?:ReplyKind;
+   supplier_name?:string|null;needs_review?:boolean;pending_change?:boolean;pending_exception?:boolean;escalated_48h?:boolean;escalated_24h?:boolean;promised_late?:boolean;production_change?:boolean;source_conflict?:boolean;overdue?:boolean;reply_kind?:ReplyKind;
   }>(`WITH reminders AS (
    SELECT o.id AS order_id,o.purchase_no,o.execution->>'sku' AS sku,o.updated_at,${flags}
    FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id WHERE ${visibility.clause}
   ) SELECT reminders.*,count(*) OVER()::int AS total FROM reminders WHERE ${match}
-   ORDER BY updated_at DESC,order_id LIMIT 20`,visibility.params);
+   ORDER BY ${supplier?'updated_at DESC':'pending_exception DESC,escalated_48h DESC,escalated_24h DESC,overdue DESC,updated_at DESC'},order_id LIMIT 20`,visibility.params);
   const items:OrderNotification[]=rows.map(row=>({
    orderId:row.order_id,purchaseNo:row.purchase_no,sku:row.sku??'',
    ...(!supplier?{supplierName:row.supplier_name??'待关联供应商'}:{}),
    reasons:row.reply_kind?[row.reply_kind]:[
-    row.needs_review?'待采购核对':'',row.pending_change?'待协商回复':'',row.production_change?'生产协商':'',
-    row.source_conflict?'来源差异待核对':'',row.overdue?'逾期未发齐':''
+    row.pending_exception?'超发/短缺待审批':'',
+    row.escalated_48h?'变更超48h已升级':row.escalated_24h?'变更超24h未确认':'',
+    row.needs_review?'待下发':'',row.pending_change&&!row.escalated_24h&&!row.escalated_48h?'待协商回复':'',row.production_change?'生产协商':'',
+    row.source_conflict?'来源差异待核对':'',row.overdue?'逾期未发齐':'',row.promised_late?'预计交期晚于交期':''
    ].filter(Boolean)
   }));
   reply.header('Cache-Control','private, no-store');
@@ -463,17 +466,19 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
  app.get('/api/orders/summary',async req=>{
   const u=requireUser(req),vis=orderVisibilityFilter(u);
   const supplier=u.role==='supplier';
-  const attentionCondition="(status='review' OR has_pending OR production_state<>'normal' OR source_conflict OR overdue)";
+  const attentionCondition="(status='review' OR has_pending OR has_exception OR production_state<>'normal' OR source_conflict OR overdue)";
   const statsBase=`WITH active_changes AS (
    SELECT oc.order_id${supplier?`,bool_or(${SUPPLIER_REPLY_CONDITION}) AS needs_reply`:''}
    FROM order_changes oc WHERE oc.status IN ('pending','resuming') GROUP BY oc.order_id
+  ), active_exceptions AS (
+   SELECT DISTINCT ser.order_id FROM shipment_exception_requests ser WHERE ser.status='pending'
   ), visible AS MATERIALIZED (
-   SELECT o.status,o.effective_quantity,o.shipped_quantity,o.production_state,o.source_conflict,
-    (ac.order_id IS NOT NULL) AS has_pending,${supplier?'COALESCE(ac.needs_reply,false)':'(ac.order_id IS NOT NULL)'} AS needs_reply,
+   SELECT o.status,o.effective_quantity,o.shipped_quantity,o.short_closed_quantity,o.short_closed_at,o.production_state,o.source_conflict,
+    (ac.order_id IS NOT NULL) AS has_pending,(ae.order_id IS NOT NULL) AS has_exception,${supplier?`(${NOTIFIED_CONTRACT_NOTICE_SQL} OR COALESCE(ac.needs_reply,false))`:'(ac.order_id IS NOT NULL)'} AS needs_reply,
     s.name AS supplier_name,${OVERDUE_SQL} AS overdue,${FOLLOWER_NAME_SQL} AS follower_name,
     NULLIF(btrim(o.execution->>'material'),'') AS material,NULLIF(btrim(o.execution->>'style'),'') AS style,
     COALESCE(NULLIF(btrim(o.execution->>'unit'),''),'件') AS unit
-   FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN active_changes ac ON ac.order_id=o.id WHERE ${vis.clause}
+   FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN active_changes ac ON ac.order_id=o.id LEFT JOIN active_exceptions ae ON ae.order_id=o.id WHERE ${vis.clause}
   )`;
   const attentionSql=`WITH top_attention AS (
     SELECT o.id, ROW_NUMBER() OVER (ORDER BY o.updated_at DESC, o.id) AS _ord
@@ -482,6 +487,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
     ORDER BY o.updated_at DESC, o.id LIMIT 20
    )
    SELECT o.*,${PENDING_CHANGE_SQL}::int AS pending_count,
+    (SELECT count(*) FROM shipment_exception_requests ser WHERE ser.order_id=o.id AND ser.status='pending') AS pending_exception_count,
     s.name AS supplier_name,s.buyer_id,s.lead_days AS supplier_lead_days,u.display_name AS buyer_name,u.avatar_url AS buyer_avatar_url,
     ${IMAGE_SELECT_SQL}, ${FOLLOWER_AVATAR_SQL},${OVERDUE_SQL} AS overdue
    FROM top_attention ta
@@ -490,9 +496,9 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    ORDER BY ta._ord`;
   const stats=(await db.query(`${statsBase} SELECT count(*)::int AS total,
    count(*) FILTER(WHERE status='review')::int AS review,
-   count(*) FILTER(WHERE status='published' AND effective_quantity>shipped_quantity)::int AS "pendingShip",
+   count(*) FILTER(WHERE status='published' AND short_closed_at IS NULL AND effective_quantity>shipped_quantity)::int AS "pendingShip",
    count(*) FILTER(WHERE needs_reply)::int AS replies,count(*) FILTER(WHERE overdue)::int AS overdue,
-   count(*) FILTER(WHERE status='published' AND effective_quantity IS NOT NULL AND effective_quantity=shipped_quantity)::int AS complete,
+   count(*) FILTER(WHERE status='published' AND effective_quantity IS NOT NULL AND (shipped_quantity+short_closed_quantity>=effective_quantity OR short_closed_at IS NOT NULL))::int AS complete,
    count(*) FILTER(WHERE ${attentionCondition})::int AS "attentionTotal",
    coalesce(array_agg(DISTINCT supplier_name) FILTER(WHERE supplier_name IS NOT NULL),ARRAY[]::text[]) AS "supplierNames",
    coalesce(array_agg(DISTINCT material) FILTER(WHERE material IS NOT NULL),ARRAY[]::text[]) AS "materials",
@@ -534,6 +540,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
      WHERE order_id=o.id AND status='verified' AND actual_digest IS NOT NULL AND storage_path IS NOT NULL) END AS verified_keys`:'';
   const listDto=(order:any)=>({...orderDto(order,u),...(showWorkflow?orderWorkflow(order,u,new Set((order.verified_keys??[]).map((key:[string,string,string,string])=>attachmentKey(...key)))):{})});
   const listFields=`o.*,(SELECT count(*) FROM order_changes c WHERE c.order_id=o.id AND c.status IN ('pending','resuming')) AS pending_count,
+    (SELECT count(*) FROM shipment_exception_requests ser WHERE ser.order_id=o.id AND ser.status='pending') AS pending_exception_count,
     s.name AS supplier_name,s.buyer_id,s.lead_days AS supplier_lead_days,u.display_name AS buyer_name,u.avatar_url AS buyer_avatar_url,${IMAGE_SELECT_SQL},${FOLLOWER_AVATAR_SQL}${replyField}${workflowFields}`;
   const listJoins='LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN app_users u ON u.id=s.buyer_id';
   if(query.paged&&u.role!=='supplier'&&options.groupByBatch==='1'&&options.replies!=='1'){
@@ -580,14 +587,15 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
 
  app.get<{Params:{id:string}}>('/api/orders/:id',async req=>{
   const u=requireUser(req);const o=await loadOrder(db,req.params.id,u);
-  const [shipmentsRes,changesRes,draftRes,attRes]=await Promise.all([
-   db.query(`SELECT s.id,s.shipment_no AS "shipmentNo",s.quantity,s.shipped_on::text AS "shippedOn",s.note,s.single_silver_weight AS "singleSilverWeight",s.total_silver_weight AS "totalSilverWeight",s.stone_weight AS "stoneWeight",s.created_at AS "createdAt",u.display_name AS "actorName",CASE WHEN s.actor_id=$2 THEN s.request_key ELSE NULL END AS "submissionKey" FROM shipments s JOIN app_users u ON u.id=s.actor_id WHERE order_id=$1 ORDER BY s.created_at DESC`,[o.id,u.id]),
+  const [shipmentsRes,changesRes,draftRes,attRes,shipmentExceptions]=await Promise.all([
+   db.query(`SELECT s.id,s.shipment_no AS "shipmentNo",s.quantity,s.shipped_on::text AS "shippedOn",s.next_shipment_date::text AS "nextShipmentDate",s.note,s.single_silver_weight AS "singleSilverWeight",s.total_silver_weight AS "totalSilverWeight",s.stone_weight AS "stoneWeight",s.created_at AS "createdAt",u.display_name AS "actorName",CASE WHEN s.actor_id=$2 THEN s.request_key ELSE NULL END AS "submissionKey" FROM shipments s JOIN app_users u ON u.id=s.actor_id WHERE order_id=$1 ORDER BY s.created_at DESC`,[o.id,u.id]),
    db.query('SELECT * FROM order_changes WHERE order_id=$1 ORDER BY created_at DESC',[o.id]),
-   db.query('SELECT quantity,shipped_on::text AS "shippedOn",note,single_silver_weight AS "singleSilverWeight",total_silver_weight AS "totalSilverWeight",stone_weight AS "stoneWeight" FROM shipment_drafts WHERE order_id=$1 AND user_id=$2',[o.id,u.id]),
+   db.query('SELECT quantity,shipped_on::text AS "shippedOn",next_shipment_date::text AS "nextShipmentDate",note,single_silver_weight AS "singleSilverWeight",total_silver_weight AS "totalSilverWeight",stone_weight AS "stoneWeight" FROM shipment_drafts WHERE order_id=$1 AND user_id=$2',[o.id,u.id]),
    db.query(`SELECT id,attachment_id,category,file_name,version,status,last_error,fetched_at,content_type,byte_size,adopted,expected_digest,
     (status='verified' AND actual_digest=expected_digest AND storage_path IS NOT NULL) AS verified
     FROM order_attachments WHERE order_id=$1${u.role==='supplier'?" AND adopted AND status='verified' AND actual_digest=expected_digest AND storage_path IS NOT NULL":''}
-    ORDER BY source_import,display_order,created_at DESC,id`,[o.id])
+    ORDER BY source_import,display_order,created_at DESC,id`,[o.id]),
+   loadOrderShipmentExceptions(db,o.id,u)
   ]);
   const shipments=shipmentsRes.rows;
   const changes=changesRes.rows.map(changeDto);
@@ -620,7 +628,7 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
      WHERE o.id=$1 ORDER BY (v.received_at=o.created_at) DESC,v.received_at,v.seq LIMIT 1`,[o.id])).rows[0]
    :undefined;
   return {
-   ...orderDto(o,u),...workflow,shipments,changes,draft,attachments,
+   ...orderDto(o,u),...workflow,shipments,changes,draft,attachments,shipmentExceptions,
    ...(sourceReview?{sourceReview}:{}),
    ...(sourceBaseline?{sourceConflictDifferences:sourceConflictDifferences(o.source_snapshot,sourceBaseline.snapshot)}:{})
   };
@@ -658,14 +666,14 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const order=await loadOrder(c,req.params.id,actor,true);
    if(order.order_source!=='aibj'||Number(order.source_seq)!==sequence)fail(409,'来源版本已变化，请刷新后重新核对');
    const snapshot:Snapshot=order.source_snapshot;
-   if(snapshot.来源状态!=='已下发'||order.production_state!=='normal')fail(409,'当前订单状态不允许采纳来源资料');
+   if(snapshot.来源状态!=='已下发'||order.production_state!=='normal')fail(409,'当前订单状态不允许采用来源资料');
    if(!order.buyer_enabled||!order.buyer_union_id||order.supplier_code!==snapshot.供应商永久编号||order.buyer_union_id!==snapshot.采购员飞书统一身份){
     fail(409,'请先核对供应商档案及采购负责人身份');
    }
    if(scope==='type-only'){
-    if(order.status!=='review')fail(409,'仅待核对订单可以单独采纳订单类型');
+    if(order.status!=='review')fail(409,'仅待下发订单可以单独采用订单类型');
     const type=fieldText(snapshot.订单类型);
-    if(!type.trim())fail(409,'来源未提供可单独采纳的订单类型');
+    if(!type.trim())fail(409,'来源未提供可单独采用的订单类型');
     const previousType=order.execution.orderType??'';
     if(previousType===type)return {ok:true};
     if(Number(order.source_details_accepted_seq)===sequence)fail(409,'该版本的订单资料已经核对');
@@ -687,9 +695,9 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const actor=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
    const order=await loadOrder(c,req.params.id,actor,true);
    if(order.order_source!=='aibj')fail(409,'采购自建订单没有来源差异');
-   if(order.status!=='review')fail(409,'仅待核对订单可以确认来源差异');
+   if(order.status!=='review')fail(409,'仅待下发订单可以确认来源差异');
    if(Number(order.source_seq)!==sequence)fail(409,'来源版本已变化，请刷新后重新核对');
-   if(Number(order.source_details_accepted_seq)!==Number(order.source_seq))fail(409,'请先核对并采纳本版订单类型与图片');
+   if(Number(order.source_details_accepted_seq)!==Number(order.source_seq))fail(409,'请先采用本版来源订单类型与图片');
    if(!order.source_conflict)return {ok:true};
    if(order.warnings.includes('来源同步序号存在缺口'))fail(409,'来源同步序号存在缺口，请先向尚达 PCM 补查来源');
    const baseline=(await c.query<{snapshot:Snapshot}>(`SELECT v.snapshot FROM orders o JOIN source_versions v ON v.contract_id=o.source_id
@@ -717,6 +725,101 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
   return syncOrderAttachments(db,config,req.params.id,u.id);
  });
 
+  app.post('/api/orders/publish-batch',async req=>{
+  requireInternal(req);
+  const body=publishBatchPayloadSchema.parse(req.body??{});
+  const uniqueItems=new Map<string,typeof body.items[number]>();
+  for(const item of body.items){
+   if(!uniqueItems.has(item.id))uniqueItems.set(item.id,item);
+  }
+  const orderedIds=[...uniqueItems.keys()];
+  return db.transaction(async c=>{
+   const actor=await requireCurrentActor(c,req,['superadmin','admin','buyer']);
+   const sortedIds=[...orderedIds].sort();
+   const pointers=(await c.query<{id:string;supplier_id:string|null}>('SELECT id,supplier_id FROM orders WHERE id=ANY($1::text[])',[sortedIds])).rows;
+   const supplierIds=[...new Set(pointers.map(p=>p.supplier_id).filter((sid):sid is string=>Boolean(sid)))].sort();
+   if(supplierIds.length)await c.query('SELECT id FROM suppliers WHERE id=ANY($1::text[]) ORDER BY id FOR SHARE',[supplierIds]);
+   const rows=(await c.query(`SELECT o.*,s.name AS supplier_name,s.buyer_id,s.active AS supplier_active,s.lead_days AS supplier_lead_days,u.display_name AS buyer_name,u.avatar_url AS buyer_avatar_url,
+    s.source_id AS supplier_code,u.union_id AS buyer_union_id,u.active AS buyer_active,(u.active AND (u.role='buyer' OR u.is_buyer)) AS buyer_enabled
+    FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN app_users u ON u.id=s.buyer_id
+    WHERE o.id=ANY($1::text[]) ORDER BY o.id FOR UPDATE OF o`,[sortedIds])).rows;
+   const byId=new Map<string,any>(rows.map(r=>[r.id,r]));
+
+   const purchaseDate=beijingDate();
+   const dispatchedAt=new Date();
+   const outcomes:Array<{id:string;state:'success'|'failed';reason?:string}>=[];
+   const publishedIds:string[]=[];
+
+   for(const id of orderedIds){
+    const item=uniqueItems.get(id)!;
+    const o=byId.get(id);
+    if(!o||!canReadOrder(actor,o,false)){
+     outcomes.push({id,state:'failed',reason:'订单不存在或无权查看'});
+     continue;
+    }
+    if(!canManageOrder(actor,o)){
+     outcomes.push({id,state:'failed',reason:'当前账号没有办理权限'});
+     continue;
+    }
+    if(!o.supplier_active){
+     outcomes.push({id,state:'failed',reason:'供应商档案不可用，请联系管理员'});
+     continue;
+    }
+    if(o.status==='published'){
+     outcomes.push({id,state:'failed',reason:'订单已下发，请刷新查看'});
+     continue;
+    }
+    if(item.expectedSourceSequence!==undefined&&Number(o.source_seq)!==item.expectedSourceSequence){
+     outcomes.push({id,state:'failed',reason:'来源版本已变化，请刷新后重新核对'});
+     continue;
+    }
+    if(item.expectedPurchaseNo!==undefined&&o.purchase_no!==item.expectedPurchaseNo){
+     outcomes.push({id,state:'failed',reason:'采购单号已变化，请刷新后重新核对'});
+     continue;
+    }
+    const isManual=o.order_source==='manual';
+    const purchaseNo=o.purchase_no;
+    if(!purchaseNo){
+     outcomes.push({id,state:'failed',reason:'请填写采购单号后再下发'});
+     continue;
+    }
+    try{
+     const validated=await assertPurchaseNoUnique(c,purchaseNo,{orderIds:[o.id],batchNo:o.source_batch_no,fillGroupId:o.purchase_no_fill_group_id});
+     const warnings=orderPublishBlockers(o,isManual?new Set():await loadVerifiedAttachmentKeys(c,o.id));
+     if(warnings.length){
+      outcomes.push({id,state:'failed',reason:'暂不能发布：'+warnings.join('；')});
+      continue;
+     }
+     const exec={...o.execution,dueDate:'',urgent:!!item.urgent};
+     if(isManual){
+      exec.totalSilverWeight=computeTotalSilverWeight(o.effective_quantity,exec.singleSilverWeight);
+      exec.totalAmount=computeOrderTotalAmount(o.effective_quantity,exec.laborFee,exec.versionFee,exec.sampleFee);
+     }
+     await c.query(
+      `UPDATE orders SET status='published',display_no=$2,purchase_no=$3,purchase_date=$4,published_at=$5,execution=$6,warnings='[]',updated_at=now() WHERE id=$1`,
+      [o.id,validated,validated,purchaseDate,dispatchedAt.toISOString(),JSON.stringify(exec)]
+     );
+     await audit(c,actor.id,AUDIT_ACTIONS.PUBLISH_ORDER,o.id,o.supplier_id,{name:validated,purchaseDate,previousDueDate:o.execution?.dueDate??null,dueDate:exec.dueDate??null});
+     publishedIds.push(o.id);
+     outcomes.push({id,state:'success'});
+    }catch(err:any){
+     outcomes.push({id,state:'failed',reason:err?.message||'下发失败，请核对订单资料'});
+    }
+   }
+
+   const dispatchBatches=publishedIds.length
+    ?await createSupplierDispatchBatches(c,config,actor.id,publishedIds,dispatchedAt)
+    :[];
+
+   return {
+    ok:true,
+    publishedCount:publishedIds.length,
+    outcomes,
+    dispatchBatches
+   };
+  });
+ });
+
  app.post<{Params:{id:string}}>('/api/orders/:id/publish',async req=>{
   requireInternal(req);
   const body=publishOrderPayloadSchema.parse(req.body??{});
@@ -741,47 +844,19 @@ export async function registerOrders(app:FastifyInstance,db:Database,config:Conf
    const warnings=orderPublishBlockers(o,isManual?new Set():await loadVerifiedAttachmentKeys(c,o.id));
    if(warnings.length)fail(409,'暂不能发布：'+warnings.join('；'));
    const purchaseDate=beijingDate();
-   const exec={...o.execution};
-   if(o.supplier_lead_days!==null&&o.supplier_lead_days!==undefined){
-    const calc=computeDueDate(purchaseDate,Number(o.supplier_lead_days));
-    if(calc)exec.dueDate=calc;
-   }else if(!exec.dueDate&&!isManual){
-    const snapDays=fieldText(o.source_snapshot?.货期天数??{状态:'未填写'});
-    if(/^\d+$/.test(snapDays)){
-     const calc=computeDueDate(purchaseDate,Number(snapDays));
-     if(calc)exec.dueDate=calc;
-    }
-   }
+   const dispatchedAt=new Date();
+   const exec={...o.execution,dueDate:'',urgent:!!body.urgent};
    if(isManual){
     exec.totalSilverWeight=computeTotalSilverWeight(o.effective_quantity,exec.singleSilverWeight);
-    exec.totalAmount=computeOrderTotalAmount(o.effective_quantity,exec.laborFee,exec.versionFee);
+    exec.totalAmount=computeOrderTotalAmount(o.effective_quantity,exec.laborFee,exec.versionFee,exec.sampleFee);
    }
    await c.query(
-    `UPDATE orders SET status='published',display_no=$2,purchase_no=$3,purchase_date=$4,published_at=now(),execution=$5,warnings='[]',purchase_no_fill_group_id=CASE WHEN $6::boolean THEN purchase_no_fill_group_id ELSE NULL END,updated_at=now() WHERE id=$1`,
-    [o.id,nextDisplayNo,nextPurchaseNo,purchaseDate,JSON.stringify(exec),keepFillGroup]
+    `UPDATE orders SET status='published',display_no=$2,purchase_no=$3,purchase_date=$4,published_at=$5,execution=$6,warnings='[]',purchase_no_fill_group_id=CASE WHEN $7::boolean THEN purchase_no_fill_group_id ELSE NULL END,updated_at=now() WHERE id=$1`,
+    [o.id,nextDisplayNo,nextPurchaseNo,purchaseDate,dispatchedAt.toISOString(),JSON.stringify(exec),keepFillGroup]
    );
    await audit(c,actor.id,AUDIT_ACTIONS.PUBLISH_ORDER,o.id,o.supplier_id,{name:nextDisplayNo,purchaseDate,previousDueDate:o.execution?.dueDate??null,dueDate:exec.dueDate??null});
-   return {ok:true,number:nextDisplayNo,purchaseDate,dueDate:exec.dueDate??''};
+   const dispatchBatches=await createSupplierDispatchBatches(c,config,actor.id,[o.id],dispatchedAt);
+   return {ok:true,number:nextDisplayNo,purchaseDate,dueDate:exec.dueDate??'',dispatchBatches};
   });
- });
-
- app.post<{Params:{id:string}}>('/api/orders/:id/link',async req=>{
-  const u=requireInternal(req);
-  const b=orderLinkPayloadSchema.parse(req.body);
-  const idemKey=readIdempotencyKey(req);
-  if(b.previousOrderId===req.params.id)fail(400,'不能关联订单自身');
-  return db.transaction(async c=>{ await requireCurrentActor(c,req,['superadmin','admin','buyer']); await c.query("SELECT pg_advisory_xact_lock(hashtext('order-link'))"); const current=await loadOrder(c,req.params.id,u,true); return runIdempotent(c,u.id,`POST:/api/orders/${req.params.id}/link`,idemKey,b,async()=>{
-   // The outer advisory lock serializes cross-supplier link operations; load the previous order once.
-   const previous=await loadOrder(c,b.previousOrderId,u,true);
-   if(current.supplier_id===previous.supplier_id)fail(400,'换供应商关联需要不同的供应商');
-   const cancellation=(await c.query("SELECT 1 FROM order_changes WHERE order_id=$1 AND kind='cancel' AND status='accepted'",[previous.id])).rowCount;
-   if(!cancellation)fail(409,'请先核实原订单最终取消结果');
-   if(current.linked_order_id&&current.linked_order_id!==previous.id)fail(409,'此订单已经关联其他原单');
-   if(!current.linked_order_id){
-    await c.query('UPDATE orders SET linked_order_id=$2,updated_at=now() WHERE id=$1',[current.id,previous.id]);
-    await audit(c,u.id,AUDIT_ACTIONS.LINK_SWITCH_SUPPLIER_ORDER,current.id,current.supplier_id,{previousOrderId:previous.id,reason:b.reason});
-   }
-   return {ok:true};
-  }); });
  });
 }

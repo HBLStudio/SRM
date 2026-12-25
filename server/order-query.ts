@@ -3,7 +3,8 @@ import {canManageOrder,fail,type User} from './auth.js';
 import {orderVisibilityFilter,parseListQuery} from './access.js';
 import {CONTRACT_TYPES,sourceNotices,fieldText,type Snapshot} from './integration.js';
 import {attachmentUrl,FINAL_IMAGE_SQL,HAS_FINAL_IMAGE_SQL,HAS_PRODUCT_IMAGE_SQL,PRODUCT_IMAGE_SQL,sourcePictureGroups} from './source-order-details.js';
-import {formatBeijingDate} from './context.js';
+import {beijingDate,formatBeijingDate} from './context.js';
+import {computeDeliveryAlert,normalizeYmd} from './delivery-progress.js';
 import {orderSortField,ORDER_SORTS} from '../shared/order-list-sort.js';
 import {
  normalizeOrderSearchScope,
@@ -21,7 +22,7 @@ const ORDER_EXECUTION_KEYS=[
  'contractType','sku','material','style','specification','quality','requirements',
  'unit','dueDate','notes','orderType','follower',
  'stoneWeight','singleSilverWeight','totalSilverWeight','goldWeight','totalGoldWeight','fineness',
- 'laborFee','versionFee','silverPrice','goldPrice','chainLossToGold',
+ 'laborFee','versionFee','sampleFee','silverPrice','goldPrice','chainLossToGold',
  'supplementFee','singleTotalPrice','totalAmount'
 ] as const;
 
@@ -66,7 +67,7 @@ export function orderDto(o:any,user:User,{includeSource=true}={}) {
  const qtyChanged=!isManual&&o.effective_quantity!==null&&o.source_quantity!==null&&!numericStringsEqual(String(o.effective_quantity),String(o.source_quantity));
  const computedSilver=computeTotalSilverWeight(o.effective_quantity,exec.singleSilverWeight);
  const totalSilverWeight=(!isManual&&!qtyChanged&&exec.totalSilverWeight)?exec.totalSilverWeight:(computedSilver||exec.totalSilverWeight||'');
- const computedAmount=computeOrderTotalAmount(o.effective_quantity,exec.laborFee,exec.versionFee);
+ const computedAmount=computeOrderTotalAmount(o.effective_quantity,exec.laborFee,exec.versionFee,isManual?exec.sampleFee:undefined);
  const totalAmount=(!isManual&&!qtyChanged&&exec.totalAmount)?exec.totalAmount:(exec.contractType==='金货'&&exec.totalAmount?exec.totalAmount:(computedAmount||exec.totalAmount||''));
  const shown=(f:any)=>f?.状态==='有值'?f.值:f?.状态==='已清空'?'（已清空）':f?.状态==='不提供'?'（不提供）':'（未填写）';
  const comparisons=!showSource||isManual?[]:[['SKU',exec.sku,s.SKU],['数量单位',exec.unit,shown(s.数量单位)],['材质',exec.material,shown(s.材质)],['款式',exec.style,shown(s.款式)],['规格',exec.specification,shown(s.规格)],['品质要求',exec.quality,shown(s.品质要求)],['生产要求',exec.requirements,shown(s.生产要求)],['最晚交期',exec.dueDate,shown(s.来源最晚交期)],['供应商备注',exec.notes,shown(s.供应商备注)],['供应商',o.supplier_name,s.供应商名称],['来源状态','已下发',s.来源状态]].filter(([,a,b])=>(a||'（未填写）')!==b).map(([label,current,source])=>({label,current:current||'（未填写）',source}));
@@ -75,22 +76,44 @@ export function orderDto(o:any,user:User,{includeSource=true}={}) {
  const productImageUrl=o.product_image?attachmentUrl(o.id,o.product_image):null;
  const finalConfirmImageUrl=o.final_confirm_image?attachmentUrl(o.id,o.final_confirm_image):null;
  const pictureStates=showSource&&!isManual&&Array.isArray(s.附件清单)?sourcePictureGroups(s as Snapshot).map((group,index)=>{
-  if(group.state==='待补')return '来源待补';
   if((index===0?productImageUrl:finalConfirmImageUrl))return null;
-  if(group.state==='已清空')return '暂无图片';
-  if(group.state==='有值')return '图片待核对';
+  if(group.state==='待补')return '来源待补';
+  if(group.state==='有值')return group.files.length?'图片待更新':'图片未到';
   return '暂无图片';
  }):[];
+ const promisedShipDate=normalizeYmd(o.promised_ship_date);
+ const firstPromisedShipDate=normalizeYmd(o.first_promised_ship_date);
+ const shortClosedQty=new Decimal(o.short_closed_quantity??0);
+ const shippedQty=new Decimal(o.shipped_quantity??0);
+ const effQty=o.effective_quantity!==null&&o.effective_quantity!==undefined?new Decimal(o.effective_quantity):null;
+ const remainingQty=effQty===null?null:(o.short_closed_at?new Decimal(0):Decimal.max(0,effQty.minus(shippedQty).minus(shortClosedQty)));
+ const overShippedQty=effQty===null?new Decimal(0):Decimal.max(0,shippedQty.minus(effQty));
+ const {deliveryAlert,overdueDays}=computeDeliveryAlert({
+  status:o.status,
+  effectiveQuantity:o.effective_quantity,
+  shippedQuantity:o.short_closed_at&&o.effective_quantity!==null?o.effective_quantity:o.shipped_quantity,
+  dueDate:exec.dueDate??null,
+  promisedShipDate,
+  today:beijingDate()
+ });
  return {
-  id:o.id,pendingCount:Number(o.pending_count??0),...(o.reply_kind?{replyKind:o.reply_kind}:{}),number:o.purchase_no||o.display_no,purchaseNo:o.purchase_no??null,
+  id:o.id,pendingCount:Number(o.pending_count??0),pendingExceptionCount:Number(o.pending_exception_count??0),...(o.reply_kind?{replyKind:o.reply_kind}:{}),number:o.purchase_no||o.display_no,purchaseNo:o.purchase_no??null,
   orderSource:isManual?'manual':'aibj',category,purchaseDate,supplierLeadDays,
+  urgent:o.execution?.urgent===true,downloadedAt:o.first_download_at??null,lastDownloadAt:o.last_download_at??null,pendingChanges:o.pending_ack_count??0,
   supplierId:o.supplier_id??null,supplierName:o.supplier_name??'待关联供应商',buyerName:o.buyer_name??'待分配',
   ...(user.role!=='supplier'?{buyerAvatarUrl:o.buyer_avatar_url??null,followerAvatarUrl:o.follower_avatar_url??null,canManage:canManageOrder(user,o)}:{}),
   ...exec,...(o.follower_name!==undefined&&user.role!=='supplier'?{follower:o.follower_name??''}:{}),totalSilverWeight,totalAmount,productImageUrl,finalConfirmImageUrl,
   ...(pendingOrderType?{pendingOrderType}:{}),
   ...(pictureStates.length?{productImageStatus:pictureStates[0],finalConfirmImageStatus:pictureStates[1]}:{}),
   effectiveQuantity:o.effective_quantity,shippedQuantity:o.shipped_quantity,
-  remainingQuantity:o.effective_quantity===null?null:Decimal.max(0,new Decimal(o.effective_quantity).minus(o.shipped_quantity)).toFixed(4),
+  approvedOverQuantity:String(o.approved_over_quantity??'0'),
+  overShippedQuantity:overShippedQty.toFixed(4),
+  shortClosedQuantity:String(o.short_closed_quantity??'0'),
+  shortClosedAt:o.short_closed_at??null,
+  shortClosedReason:typeof o.short_closed_reason==='string'?o.short_closed_reason:'',
+  remainingQuantity:remainingQty===null?null:remainingQty.toFixed(4),
+  promisedShipDate,firstPromisedShipDate,progressNote:typeof o.progress_note==='string'?o.progress_note:'',progressUpdatedAt:o.progress_updated_at??null,
+  deliveryAlert,overdueDays,
   status:o.status,productionState:o.production_state,
   ...(showSource?{sourceQuantity:o.source_quantity,sourceUnit:isManual?exec.unit:fieldText(s.数量单位??{状态:'未填写'}),sourceDifferences:comparisons,sourceState:isManual?'采购自建':s.来源状态,sourceConflict:o.source_conflict,warnings:o.warnings,sourceNotices:isManual?[]:sourceNotices(s,o.source_batch_no??null),sourceSequence:Number(o.source_seq),sourceNumber:o.source_id,sourceSupplierId:o.source_supplier_id,sourceBatchNo:o.source_batch_no??null,...(canManageOrder(user,o)?{linkedOrderId:o.linked_order_id}:{})}:{}),
   updatedAt:o.updated_at
@@ -100,24 +123,31 @@ export function orderDto(o:any,user:User,{includeSource=true}={}) {
 export function changeDto(c:any){
  return {
   id:c.id,kind:c.kind,status:c.status,before:c.before_value,proposed:c.proposed,reason:c.reason,createdAt:c.created_at,
-  notifiedAt:c.notified_at,receivedAt:c.received_at,resolvedAt:c.resolved_at,resumeNotifiedAt:c.resume_notified_at,resumeReceivedAt:c.resume_received_at
+  notifiedAt:c.notified_at,receivedAt:c.received_at,resolvedAt:c.resolved_at,resumeNotifiedAt:c.resume_notified_at,resumeReceivedAt:c.resume_received_at,
+  sourceSeq:c.source_seq!==null&&c.source_seq!==undefined?Number(c.source_seq):null,
+  changeItems:Array.isArray(c.change_items)?c.change_items:null,
+  escalated24hAt:c.escalated_24h_at??null,
+  escalated48hAt:c.escalated_48h_at??null
  };
 }
 
 export const SUPPLIER_REPLY_CONDITION="(oc.status='pending' OR (oc.status='resuming' AND oc.resume_notified_at IS NOT NULL))";
 export const PENDING_CHANGE_SQL="EXISTS (SELECT 1 FROM order_changes oc WHERE oc.order_id=o.id AND oc.status IN ('pending','resuming'))";
-export const OVERDUE_SQL="(o.status='published' AND o.effective_quantity>o.shipped_quantity AND nullif(o.execution->>'dueDate','') IS NOT NULL AND o.execution->>'dueDate'<to_char(now() AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD'))";
-export const ATTENTION_SQL=`(o.status='review' OR ${PENDING_CHANGE_SQL} OR o.production_state<>'normal' OR o.source_conflict OR ${OVERDUE_SQL})`;
-export const SUPPLIER_REPLY_KIND_SQL=`(SELECT CASE WHEN oc.status='resuming' THEN '恢复生产确认' WHEN oc.kind='cancel' THEN '取消协商' ELSE '订单变更' END
- FROM order_changes oc WHERE oc.order_id=o.id AND ${SUPPLIER_REPLY_CONDITION} ORDER BY oc.created_at DESC,oc.id LIMIT 1)`;
+export const PENDING_EXCEPTION_SQL="EXISTS (SELECT 1 FROM shipment_exception_requests ser WHERE ser.order_id=o.id AND ser.status='pending')";
+export const OVERDUE_SQL="(o.status='published' AND o.short_closed_at IS NULL AND o.effective_quantity>o.shipped_quantity AND nullif(o.execution->>'dueDate','') IS NOT NULL AND o.execution->>'dueDate'<to_char(now() AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD'))";
+export const ATTENTION_SQL=`(o.status='review' OR ${PENDING_CHANGE_SQL} OR ${PENDING_EXCEPTION_SQL} OR o.production_state<>'normal' OR o.source_conflict OR ${OVERDUE_SQL})`;
+export const NOTIFIED_CONTRACT_NOTICE_SQL=`(o.pending_ack_count>0 AND EXISTS (SELECT 1 FROM contract_notices n
+ WHERE n.order_id=o.id AND n.supplier_id=o.supplier_id AND n.notified_at IS NOT NULL AND n.confirmed_at IS NULL))`;
+export const SUPPLIER_REPLY_KIND_SQL=`CASE WHEN ${NOTIFIED_CONTRACT_NOTICE_SQL} THEN '有待确认变更' ELSE (SELECT CASE WHEN oc.status='resuming' THEN '恢复生产确认' WHEN oc.kind='cancel' THEN '取消协商' ELSE '订单变更' END
+ FROM order_changes oc WHERE oc.order_id=o.id AND ${SUPPLIER_REPLY_CONDITION} ORDER BY oc.created_at DESC,oc.id LIMIT 1) END`;
 
 const ORDER_STATUS_SQL=`(CASE
- WHEN o.status='review' THEN '待采购核对'
+ WHEN o.status='review' THEN '待下发'
  WHEN o.production_state='pause_requested' THEN '要求暂停生产'
  WHEN o.production_state='resume_requested' THEN '待确认恢复生产'
  WHEN o.effective_quantity IS NULL THEN '待核对数量'
+ WHEN o.short_closed_at IS NOT NULL THEN '短缺结单'
  WHEN o.effective_quantity<=o.shipped_quantity THEN '已发齐'
- WHEN o.shipped_quantity>0 THEN '部分发货'
  ELSE '待发货'
 END)`;
 
@@ -152,13 +182,14 @@ const ORDER_TEXT_FIELD_SQL:Record<string,string>={
 const ORDER_NUMBER_FIELD_SQL:Record<string,string>={
  effectiveQuantity:`o.effective_quantity`,
  shippedQuantity:`o.shipped_quantity`,
- remainingQuantity:`(CASE WHEN o.effective_quantity IS NOT NULL THEN GREATEST(0,o.effective_quantity-o.shipped_quantity) END)`,
+ remainingQuantity:`(CASE WHEN o.effective_quantity IS NOT NULL THEN CASE WHEN o.short_closed_at IS NOT NULL THEN 0 ELSE GREATEST(0,o.effective_quantity-o.shipped_quantity-o.short_closed_quantity) END END)`,
  silverPrice:safeNumericSql(`o.execution->>'silverPrice'`),
  stoneWeight:safeNumericSql(`o.execution->>'stoneWeight'`),
  singleSilverWeight:safeNumericSql(`o.execution->>'singleSilverWeight'`),
  totalSilverWeight:safeNumericSql(`o.execution->>'totalSilverWeight'`),
  laborFee:safeNumericSql(`o.execution->>'laborFee'`),
  versionFee:safeNumericSql(`o.execution->>'versionFee'`),
+ sampleFee:safeNumericSql(`o.execution->>'sampleFee'`),
  totalAmount:safeNumericSql(`o.execution->>'totalAmount'`),
 };
 
@@ -241,6 +272,10 @@ export function buildOrderListFilter(u:User,rawQuery:any){
  const isSupplier=u.role==='supplier';
  const params:unknown[]=[...vis.params];
  const conditions=[vis.clause];
+ if(typeof rawQuery?.order==='string'&&rawQuery.order){
+  params.push(rawQuery.order);
+  conditions.push(`o.id=$${params.length}`);
+ }
  if(query.q){
   const scope=normalizeOrderSearchScope(rawQuery?.searchScope,isSupplier);
   const scopeColumns:Record<string,string[]>={
@@ -272,6 +307,38 @@ export function buildOrderListFilter(u:User,rawQuery:any){
  if(query.supplier){
   params.push(query.supplier);
   conditions.push(`s.name=$${params.length}`);
+ }
+ const supplierIdFilter=typeof rawQuery?.supplierId==='string'?rawQuery.supplierId.trim():'';
+ if(supplierIdFilter){
+  params.push(supplierIdFilter);
+  conditions.push(`o.supplier_id=$${params.length}`);
+ }
+ const deliveryAlertFilter=typeof rawQuery?.deliveryAlert==='string'?rawQuery.deliveryAlert.trim():'';
+ if(deliveryAlertFilter&&deliveryAlertFilter!=='all'){
+  const todayStr=beijingDate();
+  const soonEnd=formatBeijingDate(new Date(Date.parse(`${todayStr}T00:00:00.000Z`)+3*86_400_000));
+  const severeCutoff=formatBeijingDate(new Date(Date.parse(`${todayStr}T00:00:00.000Z`)-7*86_400_000));
+  const openPublished=`o.status='published' AND o.short_closed_at IS NULL AND o.effective_quantity IS NOT NULL AND o.effective_quantity>o.shipped_quantity`;
+  const dueExpr=`NULLIF(btrim(o.execution->>'dueDate'),'')`;
+  if(deliveryAlertFilter==='overdue'){
+   params.push(todayStr);
+   conditions.push(`(${openPublished} AND ${dueExpr} IS NOT NULL AND ${dueExpr} < $${params.length})`);
+  }else if(deliveryAlertFilter==='severe_overdue'){
+   params.push(severeCutoff);
+   conditions.push(`(${openPublished} AND ${dueExpr} IS NOT NULL AND ${dueExpr} <= $${params.length})`);
+  }else if(deliveryAlertFilter==='due_today'){
+   params.push(todayStr);
+   conditions.push(`(${openPublished} AND ${dueExpr} = $${params.length})`);
+  }else if(deliveryAlertFilter==='due_soon'){
+   params.push(todayStr,soonEnd);
+   conditions.push(`(${openPublished} AND ${dueExpr} > $${params.length-1} AND ${dueExpr} <= $${params.length})`);
+  }else if(deliveryAlertFilter==='promised_late'){
+   conditions.push(`(${openPublished} AND ${dueExpr} IS NOT NULL AND o.promised_ship_date IS NOT NULL AND o.promised_ship_date::text > ${dueExpr})`);
+  }else if(deliveryAlertFilter==='missing_due_date'){
+   conditions.push(`(${openPublished} AND ${dueExpr} IS NULL)`);
+  }else{
+   fail(400,'交期预警筛选条件无效');
+  }
  }
  const selectedIds=typeof rawQuery?.ids==='string'?[...new Set(rawQuery.ids.split(',').map((id:string)=>id.trim()).filter(Boolean))]:[];
  if(selectedIds.length>1000)fail(400,'一次最多导出 1000 笔已选订单');
@@ -305,15 +372,15 @@ export function buildOrderListFilter(u:User,rawQuery:any){
   if(clauses.length)conditions.push(`(${clauses.join(` ${logic} `)})`);
  }
  const states:Record<string,string>={
-  '待核对':"o.status='review'",'待发货':"o.status='published' AND o.effective_quantity>o.shipped_quantity",
-  '已逾期':OVERDUE_SQL,'已发齐':"o.status='published' AND o.effective_quantity IS NOT NULL AND o.effective_quantity=o.shipped_quantity",
+  '待下发':"o.status='review'",'待核对':"o.status='review'",'待发货':"o.status='published' AND o.short_closed_at IS NULL AND o.effective_quantity>o.shipped_quantity",
+  '已逾期':OVERDUE_SQL,'已发齐':"o.status='published' AND o.effective_quantity IS NOT NULL AND (o.shipped_quantity+o.short_closed_quantity>=o.effective_quantity OR o.short_closed_at IS NOT NULL)",
   '需关注':ATTENTION_SQL
  };
  if(query.status&&query.status!=='全部'){
   if(!states[query.status])fail(400,'订单筛选状态无效');
   conditions.push(`(${states[query.status]})`);
  }
- if(rawQuery?.replies==='1')conditions.push(u.role==='supplier'?`EXISTS (SELECT 1 FROM order_changes oc WHERE oc.order_id=o.id AND ${SUPPLIER_REPLY_CONDITION})`:PENDING_CHANGE_SQL);
+ if(rawQuery?.replies==='1')conditions.push(u.role==='supplier'?`(${NOTIFIED_CONTRACT_NOTICE_SQL} OR EXISTS (SELECT 1 FROM order_changes oc WHERE oc.order_id=o.id AND ${SUPPLIER_REPLY_CONDITION}))`:PENDING_CHANGE_SQL);
  const requestedSort=rawQuery?.sort??'updated';
  if(typeof requestedSort!=='string')fail(400,'订单排序方式无效');
  const sortKeys=requestedSort.split(',');
@@ -339,6 +406,7 @@ export function buildOrderListFilter(u:User,rawQuery:any){
   totalSilverWeight:safeNumericSql(`o.execution->>'totalSilverWeight'`),
   laborFee:safeNumericSql(`o.execution->>'laborFee'`),
   versionFee:safeNumericSql(`o.execution->>'versionFee'`),
+  sampleFee:safeNumericSql(`o.execution->>'sampleFee'`),
   totalAmount:safeNumericSql(`o.execution->>'totalAmount'`),
   follower:isSupplier?"NULLIF(btrim(o.execution->>'follower'),'')":FOLLOWER_NAME_SQL,
   status:ORDER_STATUS_SQL,

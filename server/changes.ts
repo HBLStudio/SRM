@@ -1,15 +1,18 @@
 import {requireCurrentActor} from './actor.js';
-import {randomUUID} from 'node:crypto';
 import {Decimal} from 'decimal.js';
 import {z} from 'zod';
 import type {FastifyInstance} from 'fastify';
 import type {Database} from './db.js';
 import {audit,fail,requireInternal,requireUser} from './auth.js';
-import {orderVisibilityFilter,parseListQuery,readIdempotencyKey,runIdempotent} from './access.js';
+import {orderVisibilityFilter,parseListQuery} from './access.js';
 import {loadOrder,changeDto} from './orders.js';
-import {proposeChangePayloadSchema,revisionPayloadSchema,settlementPayloadSchema} from '../shared/contracts.js';
+import {adoptCurrentSnapshotImages} from './source-order-details.js';
+import {
+ batchNotifiedPayloadSchema,
+ revisionPayloadSchema,
+ settlementPayloadSchema
+} from '../shared/contracts.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
-
 export async function registerChanges(app:FastifyInstance,db:Database){
  app.get<{Querystring:{sort?:string}}>('/api/changes',async(req,reply)=>{
   const u=requireUser(req);
@@ -20,20 +23,27 @@ export async function registerChanges(app:FastifyInstance,db:Database){
   if(query.q){
    params.push(`%${query.q}%`);
    const idx=params.length;
-   conditions.push(`(o.display_no ILIKE $${idx} OR COALESCE(o.execution->>'sku','') ILIKE $${idx} OR COALESCE(s.name,'') ILIKE $${idx} OR c.reason ILIKE $${idx} OR COALESCE(au.display_name,'') ILIKE $${idx})`);
+   conditions.push(`(o.display_no ILIKE $${idx} OR COALESCE(o.purchase_no,'') ILIKE $${idx} OR COALESCE(o.execution->>'sku','') ILIKE $${idx} OR COALESCE(s.name,'') ILIKE $${idx} OR c.reason ILIKE $${idx} OR COALESCE(au.display_name,'') ILIKE $${idx})`);
   }
-  const states:Record<string,string>={'待处理':"c.status IN ('pending','resuming')",'暂停生产中':"c.kind='cancel' AND c.status='pending'",'待恢复生产':"c.status='resuming'",'已生效':"c.status IN ('accepted','resumed')",'未达成一致':"c.status='rejected'"};
+  const states:Record<string,string>={
+   '待处理':"c.status IN ('pending','resuming')",
+   '超期未确认':"c.status IN ('pending','resuming') AND c.escalated_24h_at IS NOT NULL",
+   '暂停生产中':"c.kind='cancel' AND c.status='pending'",
+   '待恢复生产':"c.status='resuming'",
+   '已生效':"c.status IN ('accepted','resumed')",
+   '未达成一致':"c.status='rejected'"
+  };
   if(query.status&&query.status!=='全部'){
    if(!states[query.status])fail(400,'变更筛选状态无效');
    conditions.push(`(${states[query.status]})`);
   }
   const sort=req.query.sort;
-  const orderBy=sort==='created_asc'?'c.created_at ASC':sort==='created_desc'?'c.created_at DESC':"CASE WHEN c.status IN ('pending','resuming') THEN 0 ELSE 1 END, c.created_at DESC";
+  const orderBy=sort==='created_asc'?'c.created_at ASC':sort==='created_desc'?'c.created_at DESC':"CASE WHEN c.status IN ('pending','resuming') THEN 0 ELSE 1 END, c.escalated_48h_at IS NULL, c.escalated_24h_at IS NULL, c.created_at DESC";
   const where=conditions.join(' AND ');
   const limitIdx=params.length+1,offsetIdx=params.length+2;
   const [totalRes,rowsRes]=await Promise.all([
    db.query<{n:number}>(`SELECT count(*)::int AS n FROM order_changes c JOIN orders o ON o.id=c.order_id LEFT JOIN suppliers s ON s.id=o.supplier_id LEFT JOIN app_users au ON au.id=c.actor_id WHERE ${where}`,params),
-   db.query(`SELECT c.*,o.display_no AS order_number,o.execution->>'sku' AS sku,o.execution->>'unit' AS unit,
+   db.query(`SELECT c.*,COALESCE(o.purchase_no,o.display_no) AS order_number,o.execution->>'sku' AS sku,o.execution->>'unit' AS unit,
     o.production_state,o.status AS order_status,o.effective_quantity,o.shipped_quantity,
     s.name AS supplier_name,bu.display_name AS buyer_name,au.display_name AS actor_name
     FROM order_changes c
@@ -57,20 +67,33 @@ export async function registerChanges(app:FastifyInstance,db:Database){
   return query.paged?{items,total,page:query.page,pageSize:query.limit}:items;
  });
 
- app.post<{Params:{id:string}}>('/api/orders/:id/changes',async req=>{
+ // SRM-6: Batch mark pending changes as notified after copying WeChat summary
+ app.post('/api/changes/batch-notified',async req=>{
   const u=requireInternal(req);
-  const b=proposeChangePayloadSchema.parse(req.body);
-  const idemKey=readIdempotencyKey(req);
-  return db.transaction(async c=>{ await requireCurrentActor(c,req,undefined); const o=await loadOrder(c,req.params.id,u,true); return runIdempotent(c,u.id,`POST:/api/orders/${req.params.id}/changes`,idemKey,b,async()=>{
-   if(o.status!=='published')fail(409,'请先核对并发布订单');
-   if((await c.query("SELECT 1 FROM order_changes WHERE order_id=$1 AND status IN ('pending','resuming')",[o.id])).rowCount)fail(409,'请先处理当前待回复事项');
-   if(b.kind==='amend'&&new Decimal(b.quantity).lt(o.shipped_quantity))fail(409,'应交总量不能小于已经正式登记的发货量');
-   const id=randomUUID();const proposed={...b,revision:1};
-   await c.query('INSERT INTO order_changes(id,order_id,kind,before_value,proposed,reason,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,o.id,b.kind,JSON.stringify({quantity:o.effective_quantity,...o.execution}),JSON.stringify(proposed),b.reason,u.id]);
-   if(b.kind==='cancel')await c.query("UPDATE orders SET production_state='pause_requested',updated_at=now() WHERE id=$1",[o.id]);
-   await audit(c,u.id,b.kind==='cancel'?AUDIT_ACTIONS.PROPOSE_CANCEL:AUDIT_ACTIONS.PROPOSE_AMEND,o.id,o.supplier_id,{changeId:id,reason:b.reason});
-   return {id};
-  }); });
+  const {changeIds}=batchNotifiedPayloadSchema.parse(req.body);
+  const uniqueIds=[...new Set(changeIds)].sort();
+  return db.transaction(async c=>{
+   await requireCurrentActor(c,req,['superadmin','admin','buyer']);
+   const rows=(await c.query(
+    `SELECT c.id,c.order_id,c.status,c.notified_at
+     FROM order_changes c WHERE c.id=ANY($1::text[]) ORDER BY c.id FOR UPDATE OF c`,
+    [uniqueIds]
+   )).rows;
+   let updatedCount=0;
+   for(const ch of rows){
+    const o=await loadOrder(c,ch.order_id,u,true);
+    if(ch.status!=='pending'||ch.notified_at)continue;
+    await c.query('UPDATE order_changes SET notified_at=now(),notified_by=$2 WHERE id=$1',[ch.id,u.id]);
+    await audit(c,u.id,AUDIT_ACTIONS.MARK_NOTIFIED,o.id,o.supplier_id,{changeId:ch.id,batch:true});
+    updatedCount+=1;
+   }
+   return {ok:true,updatedCount};
+  });
+ });
+
+ app.post('/api/orders/:id/changes',async req=>{
+  requireInternal(req);
+  fail(409,'订单变更及原单取消请在尚达 PCM 办理');
  });
 
  for(const action of ['notified','received','settlement','accept','reject','resume-notified','resume-received'] as const){
@@ -113,9 +136,29 @@ export async function registerChanges(app:FastifyInstance,db:Database){
        effective=new Decimal(o.shipped_quantity).plus(continueQuantity).toString();
       }else{
        effective=change.proposed.quantity;if(new Decimal(effective).lt(o.shipped_quantity))fail(409,'应交总量不能小于最新已发量，请重新协商');
-       execution={...o.execution,dueDate:change.proposed.dueDate,requirements:change.proposed.requirements,...(change.proposed.specification!==undefined?{specification:change.proposed.specification}:{})};
+       execution={
+        ...o.execution,
+        dueDate:change.proposed.dueDate,
+        requirements:change.proposed.requirements,
+        ...(change.proposed.specification!==undefined?{specification:change.proposed.specification}:{}),
+        ...(change.proposed.laborFee!==undefined&&change.proposed.laborFee!==''?{laborFee:change.proposed.laborFee}:{}),
+        ...(change.proposed.versionFee!==undefined&&change.proposed.versionFee!==''?{versionFee:change.proposed.versionFee}:{}),
+        ...(change.proposed.sampleFee!==undefined?{sampleFee:change.proposed.sampleFee}:{})
+       };
       }
-      await c.query("UPDATE orders SET effective_quantity=$2,execution=$3,production_state='normal',updated_at=now() WHERE id=$1",[o.id,effective,JSON.stringify(execution)]);
+      const matchesSource=change.source_seq!==null&&change.source_seq!==undefined&&Number(change.source_seq)===Number(o.source_seq);
+      if(matchesSource&&o.order_source==='aibj'){
+       await adoptCurrentSnapshotImages(c,o.id,o.source_snapshot);
+      }
+      await c.query(
+       `UPDATE orders
+        SET effective_quantity=$2,execution=$3,production_state='normal',
+            source_conflict=CASE WHEN $4::boolean THEN false ELSE source_conflict END,
+            source_details_accepted_seq=CASE WHEN $4::boolean THEN source_seq ELSE source_details_accepted_seq END,
+            updated_at=now()
+        WHERE id=$1`,
+       [o.id,effective,JSON.stringify(execution),matchesSource]
+      );
       await c.query("UPDATE order_changes SET status='accepted',resolved_at=now(),resolved_by=$2 WHERE id=$1",[change.id,u.id]);
       confirmed={previousEffectiveQuantity:o.effective_quantity,effectiveQuantity:effective,previousDueDate:o.execution?.dueDate??null,dueDate:execution?.dueDate??null};
      }

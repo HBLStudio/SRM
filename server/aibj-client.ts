@@ -11,13 +11,16 @@ import {
  fieldText,
  isUnmappedSupplierCode,
  loadVerifiedAttachmentKeys,
+ sameSourceBusinessContent,
  snapshotSchema,
  sourceWarnings,
  upsertSnapshotAttachments,
  validQuantity,
  type Snapshot
 } from './integration.js';
+import {adoptCurrentSnapshotImages} from './source-order-details.js';
 import {enqueueOutbox,processNextOutboxTask,type OutboxTask} from './outbox.js';
+import {handleFeishuOutboxTask} from './feishu-notify.js';
 import {AUDIT_ACTIONS} from '../shared/dictionary.js';
 
 const MAX_ATTACHMENT_BYTES=20971520;
@@ -246,13 +249,22 @@ export async function reconcileOrderFromAibj(
    const q=fieldText(s.下单数量);
    const nextSupplierId=order.status==='review'&&!order.supplier_id?mappedCode:order.source_supplier_id;
    const nextBuyerUnionId=order.status==='review'&&!order.supplier_id?s.采购员飞书统一身份:order.source_buyer_union_id;
+   const nextOrderType=s.订单类型.状态==='有值'?fieldText(s.订单类型):s.订单类型.状态==='已清空'?'':null;
+   const acceptNow=order.status==='review';
+   const identityChanged=order.source_supplier_id!==s.供应商永久编号||order.source_buyer_union_id!==s.采购员飞书统一身份;
+   const sourceConflict=!sameSourceBusinessContent(order.source_snapshot,s)
+    ||identityChanged
+    ||finalWarnings.includes('来源同步序号存在缺口');
    await c.query(
     `UPDATE orders
-     SET source_seq=$2,source_snapshot=$3,source_quantity=$4,source_conflict=true,
-         source_supplier_id=$5,source_buyer_union_id=$6,warnings=$7,updated_at=now()
+     SET source_seq=$2,source_snapshot=$3,source_quantity=$4,source_conflict=$5,
+         execution=CASE WHEN $6 AND $9::text IS NOT NULL THEN jsonb_set(execution,'{orderType}',to_jsonb($9::text),true) ELSE execution END,
+         source_details_accepted_seq=CASE WHEN $6 THEN $2 ELSE source_details_accepted_seq END,
+         source_supplier_id=$7,source_buyer_union_id=$8,warnings=$10,updated_at=now()
      WHERE id=$1`,
-    [order.id,fetchedSeq,JSON.stringify(s),validQuantity(q)?q:null,nextSupplierId,nextBuyerUnionId,JSON.stringify(finalWarnings)]
+    [order.id,fetchedSeq,JSON.stringify(s),validQuantity(q)?q:null,sourceConflict,acceptNow,nextSupplierId,nextBuyerUnionId,nextOrderType,JSON.stringify(finalWarnings)]
    );
+   if(acceptNow)await adoptCurrentSnapshotImages(c,order.id,s);
    if(s.附件清单.length>0){
     await enqueueOutbox(c,{
      topic:'aibj.fetch_attachments',
@@ -293,7 +305,7 @@ export async function syncOrderAttachments(
  signal?:AbortSignal
 ){
  const loaded=await db.transaction(async c=>{
-  const order=(await c.query('SELECT id,source_id,supplier_id,source_snapshot,warnings FROM orders WHERE id=$1 FOR UPDATE',[orderId])).rows[0];
+  const order=(await c.query('SELECT id,status,source_id,supplier_id,source_snapshot,warnings FROM orders WHERE id=$1 FOR UPDATE',[orderId])).rows[0];
   if(!order)fail(404,'订单不存在');
   const snapshot:Snapshot=order.source_snapshot;
   await upsertSnapshotAttachments(c,order.id,snapshot);
@@ -351,6 +363,7 @@ export async function syncOrderAttachments(
   if(!fresh)fail(404,'订单不存在');
   const s:Snapshot=fresh.source_snapshot;
   const verifiedKeys=await loadVerifiedAttachmentKeys(c,fresh.id);
+  if(Number(fresh.source_details_accepted_seq)===Number(fresh.source_seq))await adoptCurrentSnapshotImages(c,fresh.id,s);
   const warnings=sourceWarnings(s,verifiedKeys);
   const supplier=isUnmappedSupplierCode(fresh.source_supplier_id)
    ?undefined
@@ -378,6 +391,10 @@ export async function syncOrderAttachments(
 }
 
 export async function handleAibjOutboxTask(db:Database,config:Config,task:OutboxTask,signal:AbortSignal){
+ if(task.topic==='feishu.digest_notify'||task.topic==='feishu.change_escalation'){
+  await handleFeishuOutboxTask(config,task,signal);
+  return;
+ }
  if(!config.aibjBaseUrl)throw new Error('尚未配置尚达 PCM 接口地址');
  const orderId=typeof task.payload?.orderId==='string'?task.payload.orderId:'';
  if(!orderId)throw new Error('异步任务缺少订单编号');
@@ -394,7 +411,7 @@ export async function handleAibjOutboxTask(db:Database,config:Config,task:Outbox
 }
 
 export function startAibjOutboxWorker(db:Database,config:Config,intervalMs=10_000):()=>Promise<void>{
- if(!config.aibjBaseUrl)return async()=>{};
+ if(!config.aibjBaseUrl&&!config.feishuNotifyEnabled)return async()=>{};
  let stopped=false;
  let activeTick:Promise<void>|null=null;
  const tick=()=>{
